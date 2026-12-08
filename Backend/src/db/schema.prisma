@@ -1,0 +1,373 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+  schemas   = ["campus"]
+}
+
+enum UserRole {
+  REPORTER
+  DESK_OPERATOR
+  SUPER_ADMIN
+
+  @@schema("campus")
+}
+
+enum UserStatus {
+  ACTIVE
+  RESTRICTED
+  DISABLED
+
+  @@schema("campus")
+}
+
+enum ParticipantType {
+  STUDENT
+  FACULTY_OR_STAFF
+  VISITOR
+
+  @@schema("campus")
+}
+
+enum LostRequestStatus {
+  OPEN
+  CLOSED_FOUND
+  CLOSED_COLLECTED
+  CLOSED_NOT_NEEDED
+  EXPIRED
+
+  @@schema("campus")
+}
+
+enum FoundItemStatus {
+  IN_PLACE
+  GONE
+  PENDING_DESK
+  HELD_AT_DESK
+  NOT_FOUND_AT_DESK
+  COLLECTED
+  WITHDRAWN
+
+  @@schema("campus")
+}
+
+enum ClassificationStatus {
+  PENDING
+  CLASSIFIED
+  UNCERTAIN
+  CORRECTED
+
+  @@schema("campus")
+}
+
+enum ClaimStatus {
+  ACTIVE
+  WITHDRAWN
+  FULFILLED
+  CLOSED
+
+  @@schema("campus")
+}
+
+enum EmailStatus {
+  QUEUED
+  SENT
+  FAILED
+
+  @@schema("campus")
+}
+
+model User {
+  id              String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name            String
+  email           String     @unique
+  passwordHash    String
+  emailVerifiedAt DateTime?  @db.Timestamptz(3)
+  authVersion     Int        @default(0)
+  role            UserRole   @default(REPORTER)
+  status          UserStatus @default(ACTIVE)
+  createdAt       DateTime   @default(now()) @db.Timestamptz(3)
+
+  deskAssignments DeskAssignment[]
+  refreshTokens   RefreshToken[]
+  lostRequests    LostRequest[]    @relation("LostRequester")
+  filedRequests   LostRequest[]    @relation("LostFiler")
+  foundItems      FoundItem[]      @relation("Finder")
+  filedItems      FoundItem[]      @relation("FoundFiler")
+  claims          Claim[]
+  handovers       Handover[]       @relation("HandoverOperator")
+  receivedItems   Handover[]       @relation("HandoverRecipient")
+  auditEvents     AuditEvent[]
+
+  @@schema("campus")
+}
+
+model RefreshToken {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String    @db.Uuid
+  familyId  String    @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tokenHash String    @unique
+  expiresAt DateTime  @db.Timestamptz(3)
+  rotatedAt DateTime? @db.Timestamptz(3)
+  revokedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+  @@index([familyId])
+  @@schema("campus")
+}
+
+model School {
+  id       String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name     String  @unique
+  isActive Boolean @default(true)
+
+  locations Location[]
+  desks     Desk[]
+  lostAreas LostRequestArea[]
+
+  @@schema("campus")
+}
+
+model Location {
+  id       String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name     String
+  schoolId String? @db.Uuid
+  isActive Boolean @default(true)
+
+  school     School?           @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  desks      Desk[]
+  foundItems FoundItem[]
+  lostAreas  LostRequestArea[]
+
+  @@index([schoolId])
+  @@schema("campus")
+}
+
+model Desk {
+  id         String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name       String
+  locationId String  @db.Uuid
+  schoolId   String? @db.Uuid
+  isActive   Boolean @default(true)
+
+  location          Location         @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  school            School?          @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  assignments       DeskAssignment[]
+  foundItems        FoundItem[]      @relation("CustodyDesk")
+  filedLostRequests LostRequest[]
+  filedFoundItems   FoundItem[]      @relation("FoundFilingDesk")
+
+  @@unique([locationId, name])
+  @@schema("campus")
+}
+
+model DeskAssignment {
+  deskId    String    @db.Uuid
+  userId    String    @db.Uuid
+  removedAt DateTime? @db.Timestamptz(3)
+
+  desk Desk @relation(fields: [deskId], references: [id], onDelete: Restrict)
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@id([deskId, userId])
+  @@index([userId])
+  @@schema("campus")
+}
+
+model Category {
+  id       String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name     String  @unique
+  isActive Boolean @default(true)
+
+  foundItems   FoundItem[]
+  lostRequests LostRequest[]
+
+  @@schema("campus")
+}
+
+model LostRequest {
+  id              String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  referenceNumber Int               @unique @default(autoincrement())
+  requesterId     String?           @db.Uuid
+  filedById       String            @db.Uuid
+  filedAtDeskId   String?           @db.Uuid
+  participantType ParticipantType?
+  contactName     String?
+  contactEmail    String?
+  contactPhone    String?
+  categoryId      String            @db.Uuid
+  description     String?           @db.VarChar(500)
+  proofDetail     String?           @db.VarChar(300)
+  approximateLoss DateTime?         @db.Timestamptz(3)
+  status          LostRequestStatus @default(OPEN)
+  expiresAt       DateTime          @db.Timestamptz(3)
+  createdAt       DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime          @updatedAt @db.Timestamptz(3)
+
+  requester          User?               @relation("LostRequester", fields: [requesterId], references: [id], onDelete: Restrict)
+  filedBy            User                @relation("LostFiler", fields: [filedById], references: [id], onDelete: Restrict)
+  filedAtDesk        Desk?               @relation(fields: [filedAtDeskId], references: [id], onDelete: Restrict)
+  category           Category            @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  areas              LostRequestArea[]
+  photos             ReportPhoto[]
+  matchNotifications MatchNotification[] @relation("MatchedLostRequests")
+
+  @@index([requesterId, status])
+  @@index([filedAtDeskId, status])
+  @@index([categoryId, status, expiresAt])
+  @@schema("campus")
+}
+
+model LostRequestArea {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  lostRequestId String    @db.Uuid
+  schoolId      String?   @db.Uuid
+  locationId    String?   @db.Uuid
+  removedAt     DateTime? @db.Timestamptz(3)
+
+  lostRequest LostRequest @relation(fields: [lostRequestId], references: [id], onDelete: Restrict)
+  school      School?     @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  location    Location?   @relation(fields: [locationId], references: [id], onDelete: Restrict)
+
+  @@index([lostRequestId])
+  @@index([schoolId])
+  @@index([locationId])
+  @@schema("campus")
+}
+
+model FoundItem {
+  id                   String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  referenceNumber      Int                  @unique @default(autoincrement())
+  finderId             String?              @db.Uuid
+  filedById            String               @db.Uuid
+  filedAtDeskId        String?              @db.Uuid
+  participantType      ParticipantType?
+  contactName          String?
+  contactEmail         String?
+  contactPhone         String?
+  categoryId           String?              @db.Uuid
+  classificationStatus ClassificationStatus @default(PENDING)
+  foundLocationId      String               @db.Uuid
+  deskId               String?              @db.Uuid
+  description          String?              @db.VarChar(500)
+  status               FoundItemStatus
+  foundAt              DateTime             @db.Timestamptz(3)
+  verifiedAt           DateTime?            @db.Timestamptz(3)
+  visibleUntil         DateTime             @db.Timestamptz(3)
+  version              Int                  @default(1)
+  createdAt            DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime             @updatedAt @db.Timestamptz(3)
+
+  finder             User?               @relation("Finder", fields: [finderId], references: [id], onDelete: Restrict)
+  filedBy            User                @relation("FoundFiler", fields: [filedById], references: [id], onDelete: Restrict)
+  category           Category?           @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  foundLocation      Location            @relation(fields: [foundLocationId], references: [id], onDelete: Restrict)
+  filedAtDesk        Desk?               @relation("FoundFilingDesk", fields: [filedAtDeskId], references: [id], onDelete: Restrict)
+  desk               Desk?               @relation("CustodyDesk", fields: [deskId], references: [id], onDelete: Restrict)
+  photos             ReportPhoto[]
+  claims             Claim[]
+  handovers          Handover[]
+  matchNotifications MatchNotification[]
+
+  @@index([deskId, status, createdAt])
+  @@index([categoryId, foundLocationId, status, visibleUntil])
+  @@index([finderId, createdAt])
+  @@schema("campus")
+}
+
+model ReportPhoto {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  foundItemId   String?   @db.Uuid
+  lostRequestId String?   @db.Uuid
+  storagePath   String
+  slot          Int
+  removedAt     DateTime? @db.Timestamptz(3)
+
+  foundItem   FoundItem?   @relation(fields: [foundItemId], references: [id], onDelete: Restrict)
+  lostRequest LostRequest? @relation(fields: [lostRequestId], references: [id], onDelete: Restrict)
+
+  @@index([foundItemId])
+  @@index([lostRequestId])
+  @@schema("campus")
+}
+
+model Claim {
+  id          String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  foundItemId String      @db.Uuid
+  reporterId  String      @db.Uuid
+  proof       String      @db.VarChar(300)
+  status      ClaimStatus @default(ACTIVE)
+  createdAt   DateTime    @default(now()) @db.Timestamptz(3)
+
+  foundItem FoundItem  @relation(fields: [foundItemId], references: [id], onDelete: Restrict)
+  reporter  User       @relation(fields: [reporterId], references: [id], onDelete: Restrict)
+  handovers Handover[]
+
+  @@unique([id, foundItemId])
+  @@index([foundItemId, status])
+  @@index([reporterId, status])
+  @@schema("campus")
+}
+
+model Handover {
+  id                String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  foundItemId       String           @db.Uuid
+  claimId           String?          @db.Uuid
+  operatorId        String           @db.Uuid
+  recipientId       String?          @db.Uuid
+  participantType   ParticipantType?
+  recipientName     String
+  recipientIdType   String?
+  recipientIdNumber String?
+  handedOverAt      DateTime         @default(now()) @db.Timestamptz(3)
+  reversedAt        DateTime?        @db.Timestamptz(3)
+
+  foundItem FoundItem @relation(fields: [foundItemId], references: [id], onDelete: Restrict)
+  claim     Claim?    @relation(fields: [claimId, foundItemId], references: [id, foundItemId], onDelete: Restrict)
+  operator  User      @relation("HandoverOperator", fields: [operatorId], references: [id], onDelete: Restrict)
+  recipient User?     @relation("HandoverRecipient", fields: [recipientId], references: [id], onDelete: Restrict)
+
+  @@index([foundItemId, handedOverAt])
+  @@schema("campus")
+}
+
+model MatchNotification {
+  id             String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  foundItemId    String      @db.Uuid
+  recipientEmail String
+  emailStatus    EmailStatus @default(QUEUED)
+  sendAttempts   Int         @default(0)
+  nextAttemptAt  DateTime    @default(now()) @db.Timestamptz(3)
+  leaseUntil     DateTime?   @db.Timestamptz(3)
+  sentAt         DateTime?   @db.Timestamptz(3)
+  createdAt      DateTime    @default(now()) @db.Timestamptz(3)
+
+  foundItem    FoundItem     @relation(fields: [foundItemId], references: [id], onDelete: Restrict)
+  lostRequests LostRequest[] @relation("MatchedLostRequests")
+
+  @@unique([foundItemId, recipientEmail])
+  @@index([emailStatus, nextAttemptAt])
+  @@schema("campus")
+}
+
+model AuditEvent {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  actorId     String?  @db.Uuid
+  action      String
+  subjectType String
+  subjectId   String   @db.Uuid
+  details     Json?
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([subjectType, subjectId, createdAt])
+  @@schema("campus")
+}
