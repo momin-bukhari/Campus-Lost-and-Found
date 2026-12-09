@@ -77,6 +77,7 @@ enum EmailStatus {
   QUEUED
   SENT
   FAILED
+  SUPPRESSED
 
   @@schema("campus")
 }
@@ -103,6 +104,17 @@ model User {
   receivedItems   Handover[]       @relation("HandoverRecipient")
   auditEvents     AuditEvent[]
 
+  actionTokens    AccountToken[]
+  sessionFamilies SessionFamily[]
+  inbox           InboxEntry[]
+  sightings       Sighting[]
+  notes           InternalNote[]
+  flagsReceived   UserFlag[]      @relation("FlagSubject")
+  flagsFiled      UserFlag[]      @relation("FlagAuthor")
+  flagsResolved   UserFlag[]      @relation("FlagResolver")
+  commands        CommandResult[]
+  uploads         StagedUpload[]
+
   @@schema("campus")
 }
 
@@ -118,6 +130,8 @@ model RefreshToken {
 
   user User @relation(fields: [userId], references: [id], onDelete: Restrict)
 
+  family SessionFamily @relation(fields: [familyId, userId], references: [id, userId], onDelete: Restrict)
+
   @@index([userId])
   @@index([familyId])
   @@schema("campus")
@@ -132,6 +146,8 @@ model School {
   desks     Desk[]
   lostAreas LostRequestArea[]
 
+  code String @unique @default(dbgenerated("campus.next_school_code()"))
+
   @@schema("campus")
 }
 
@@ -145,6 +161,8 @@ model Location {
   desks      Desk[]
   foundItems FoundItem[]
   lostAreas  LostRequestArea[]
+
+  serviceDesks DeskServiceLocation[]
 
   @@index([schoolId])
   @@schema("campus")
@@ -163,6 +181,12 @@ model Desk {
   foundItems        FoundItem[]      @relation("CustodyDesk")
   filedLostRequests LostRequest[]
   filedFoundItems   FoundItem[]      @relation("FoundFilingDesk")
+
+  code            String                @unique @default(dbgenerated("campus.next_desk_code()"))
+  servedLocations DeskServiceLocation[]
+  tagCounters     DeskTagCounter[]
+  flags           UserFlag[]
+  auditEvents     AuditEvent[]
 
   @@unique([locationId, name])
   @@schema("campus")
@@ -188,6 +212,9 @@ model Category {
 
   foundItems   FoundItem[]
   lostRequests LostRequest[]
+
+  icon        String?
+  predictions FoundItem[] @relation("PredictedCategory")
 
   @@schema("campus")
 }
@@ -219,6 +246,9 @@ model LostRequest {
   photos             ReportPhoto[]
   matchNotifications MatchNotification[] @relation("MatchedLostRequests")
 
+  dismissals DismissedMatch[]
+  notes      InternalNote[]
+
   @@index([requesterId, status])
   @@index([filedAtDeskId, status])
   @@index([categoryId, status, expiresAt])
@@ -235,6 +265,8 @@ model LostRequestArea {
   lostRequest LostRequest @relation(fields: [lostRequestId], references: [id], onDelete: Restrict)
   school      School?     @relation(fields: [schoolId], references: [id], onDelete: Restrict)
   location    Location?   @relation(fields: [locationId], references: [id], onDelete: Restrict)
+
+  note String?
 
   @@index([lostRequestId])
   @@index([schoolId])
@@ -276,6 +308,24 @@ model FoundItem {
   handovers          Handover[]
   matchNotifications MatchNotification[]
 
+  handInMethod         HandInMethod?
+  locationNote         String?
+  safeDisplayText      String?          @db.VarChar(500)
+  shelf                String?
+  physicalTag          String?          @unique
+  photoRevision        Int              @default(1)
+  predictedCategoryId  String?          @db.Uuid
+  predictionConfidence Float?
+  predictionModel      String?
+  predictedAt          DateTime?        @db.Timestamptz(3)
+  predictedCategory    Category?        @relation("PredictedCategory", fields: [predictedCategoryId], references: [id], onDelete: Restrict)
+  mergedIntoId         String?          @db.Uuid
+  mergedInto           FoundItem?       @relation("MergedItems", fields: [mergedIntoId], references: [id], onDelete: Restrict)
+  duplicates           FoundItem[]      @relation("MergedItems")
+  sightings            Sighting[]
+  dismissals           DismissedMatch[]
+  notes                InternalNote[]
+
   @@index([deskId, status, createdAt])
   @@index([categoryId, foundLocationId, status, visibleUntil])
   @@index([finderId, createdAt])
@@ -292,6 +342,8 @@ model ReportPhoto {
 
   foundItem   FoundItem?   @relation(fields: [foundItemId], references: [id], onDelete: Restrict)
   lostRequest LostRequest? @relation(fields: [lostRequestId], references: [id], onDelete: Restrict)
+
+  upload StagedUpload?
 
   @@index([foundItemId])
   @@index([lostRequestId])
@@ -334,6 +386,14 @@ model Handover {
   operator  User      @relation("HandoverOperator", fields: [operatorId], references: [id], onDelete: Restrict)
   recipient User?     @relation("HandoverRecipient", fields: [recipientId], references: [id], onDelete: Restrict)
 
+  note               String?
+  decisionSnapshot   Json?
+  replacesHandoverId String?    @db.Uuid
+  replaces           Handover?  @relation("ReceiptCorrection", fields: [replacesHandoverId, foundItemId], references: [id, foundItemId], onDelete: Restrict)
+  replacements       Handover[] @relation("ReceiptCorrection")
+
+  @@unique([id, foundItemId])
+  @@unique([replacesHandoverId])
   @@index([foundItemId, handedOverAt])
   @@schema("campus")
 }
@@ -368,6 +428,264 @@ model AuditEvent {
 
   actor User? @relation(fields: [actorId], references: [id], onDelete: Restrict)
 
+  actorRole UserRole?
+  deskId    String?   @db.Uuid
+  desk      Desk?     @relation(fields: [deskId], references: [id], onDelete: Restrict)
+
+  @@index([deskId, createdAt])
   @@index([subjectType, subjectId, createdAt])
+  @@schema("campus")
+}
+
+enum AccountTokenPurpose {
+  VERIFY_EMAIL
+  RESET_PASSWORD
+  OPERATOR_INVITE
+
+  @@schema("campus")
+}
+
+enum HandInMethod {
+  HAND_TO_ADMIN
+  LEFT_UNATTENDED
+
+  @@schema("campus")
+}
+
+enum SightingResult {
+  STILL_THERE
+  GONE
+
+  @@schema("campus")
+}
+
+enum InboxType {
+  MATCH
+  DROPOFF_CONFIRMED
+  DROPOFF_NOT_FOUND
+  REQUEST_EXPIRING
+  REQUEST_EXPIRED
+  CLAIM_FULFILLED
+  CLAIM_CLOSED
+  HANDOVER_CORRECTED
+
+  @@schema("campus")
+}
+
+enum JobStatus {
+  QUEUED
+  COMPLETED
+  FAILED
+
+  @@schema("campus")
+}
+
+enum UploadPurpose {
+  FOUND
+  LOST
+
+  @@schema("campus")
+}
+
+model AccountToken {
+  id        String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String              @db.Uuid
+  purpose   AccountTokenPurpose
+  tokenHash String              @unique
+  expiresAt DateTime            @db.Timestamptz(3)
+  usedAt    DateTime?           @db.Timestamptz(3)
+  createdAt DateTime            @default(now()) @db.Timestamptz(3)
+  user      User                @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, purpose])
+  @@index([expiresAt])
+  @@schema("campus")
+}
+
+model SessionFamily {
+  id                String         @db.Uuid
+  userId            String         @db.Uuid
+  createdAt         DateTime       @default(now()) @db.Timestamptz(3)
+  lastActivityAt    DateTime       @default(now()) @db.Timestamptz(3)
+  absoluteExpiresAt DateTime?      @db.Timestamptz(3)
+  lockedAt          DateTime?      @db.Timestamptz(3)
+  user              User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+  tokens            RefreshToken[]
+
+  @@id([id, userId])
+  @@index([userId])
+  @@schema("campus")
+}
+
+// Store a digest of the normalized account/IP and rate-limit purpose.
+model RateLimitBucket {
+  key          String    @id
+  attempts     Int       @default(0)
+  expiresAt    DateTime  @db.Timestamptz(3)
+  blockedUntil DateTime? @db.Timestamptz(3)
+
+  @@index([expiresAt])
+  @@schema("campus")
+}
+
+model DeskServiceLocation {
+  deskId     String    @db.Uuid
+  locationId String    @db.Uuid
+  removedAt  DateTime? @db.Timestamptz(3)
+  desk       Desk      @relation(fields: [deskId], references: [id], onDelete: Restrict)
+  location   Location  @relation(fields: [locationId], references: [id], onDelete: Restrict)
+
+  @@id([deskId, locationId])
+  @@index([locationId, removedAt])
+  @@schema("campus")
+}
+
+model DeskTagCounter {
+  deskId     String   @db.Uuid
+  month      DateTime @db.Date
+  lastNumber Int
+  desk       Desk     @relation(fields: [deskId], references: [id], onDelete: Restrict)
+
+  @@id([deskId, month])
+  @@schema("campus")
+}
+
+model Sighting {
+  id          String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  foundItemId String         @db.Uuid
+  actorId     String         @db.Uuid
+  result      SightingResult
+  createdAt   DateTime       @default(now()) @db.Timestamptz(3)
+  foundItem   FoundItem      @relation(fields: [foundItemId], references: [id], onDelete: Restrict)
+  actor       User           @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([foundItemId, actorId, createdAt])
+  @@index([foundItemId, createdAt])
+  @@schema("campus")
+}
+
+model DismissedMatch {
+  lostRequestId String      @db.Uuid
+  foundItemId   String      @db.Uuid
+  createdAt     DateTime    @default(now()) @db.Timestamptz(3)
+  lostRequest   LostRequest @relation(fields: [lostRequestId], references: [id], onDelete: Restrict)
+  foundItem     FoundItem   @relation(fields: [foundItemId], references: [id], onDelete: Restrict)
+
+  @@id([lostRequestId, foundItemId])
+  @@schema("campus")
+}
+
+model InternalNote {
+  id            String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  authorId      String       @db.Uuid
+  foundItemId   String?      @db.Uuid
+  lostRequestId String?      @db.Uuid
+  body          String
+  createdAt     DateTime     @default(now()) @db.Timestamptz(3)
+  author        User         @relation(fields: [authorId], references: [id], onDelete: Restrict)
+  foundItem     FoundItem?   @relation(fields: [foundItemId], references: [id], onDelete: Restrict)
+  lostRequest   LostRequest? @relation(fields: [lostRequestId], references: [id], onDelete: Restrict)
+
+  @@index([foundItemId, createdAt])
+  @@index([lostRequestId, createdAt])
+  @@schema("campus")
+}
+
+model UserFlag {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId       String    @db.Uuid
+  deskId       String    @db.Uuid
+  authorId     String    @db.Uuid
+  reason       String
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
+  resolvedAt   DateTime? @db.Timestamptz(3)
+  resolvedById String?   @db.Uuid
+  resolution   String?
+  user         User      @relation("FlagSubject", fields: [userId], references: [id], onDelete: Restrict)
+  author       User      @relation("FlagAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+  resolvedBy   User?     @relation("FlagResolver", fields: [resolvedById], references: [id], onDelete: Restrict)
+  desk         Desk      @relation(fields: [deskId], references: [id], onDelete: Restrict)
+
+  @@index([userId, resolvedAt])
+  @@index([deskId, createdAt])
+  @@schema("campus")
+}
+
+model InboxEntry {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String    @db.Uuid
+  type      InboxType
+  sourceKey String
+  target    Json
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  readAt    DateTime? @db.Timestamptz(3)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, type, sourceKey])
+  @@index([userId, createdAt])
+  @@index([userId, readAt])
+  @@schema("campus")
+}
+
+model OutboxJob {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  eventKey      String    @unique
+  kind          String
+  payload       Json
+  status        JobStatus @default(QUEUED)
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now()) @db.Timestamptz(3)
+  leaseUntil    DateTime? @db.Timestamptz(3)
+  leaseToken    String?   @db.Uuid
+  completedAt   DateTime? @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([status, nextAttemptAt])
+  @@schema("campus")
+}
+
+model CommandResult {
+  actorId     String   @db.Uuid
+  route       String
+  key         String
+  requestHash String
+  statusCode  Int
+  response    Json?
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  actor       User     @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@id([actorId, route, key])
+  @@schema("campus")
+}
+
+model StagedUpload {
+  id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  uploaderId  String        @db.Uuid
+  purpose     UploadPurpose
+  storagePath String        @unique
+  expiresAt   DateTime      @db.Timestamptz(3)
+  createdAt   DateTime      @default(now()) @db.Timestamptz(3)
+  consumedAt  DateTime?     @db.Timestamptz(3)
+  photoId     String?       @unique @db.Uuid
+  uploader    User          @relation(fields: [uploaderId], references: [id], onDelete: Restrict)
+  photo       ReportPhoto?  @relation(fields: [photoId], references: [id], onDelete: Restrict)
+
+  @@index([consumedAt, expiresAt])
+  @@schema("campus")
+}
+
+model CampusSettings {
+  id                  Int   @id @default(1)
+  version             Int   @default(1)
+  visibilityDays      Int   @default(30)
+  requestDays         Int   @default(60)
+  reminderDays        Int   @default(5)
+  pendingWarningHours Int   @default(24)
+  pendingUrgentHours  Int   @default(48)
+  maxOpenLosses       Int   @default(10)
+  maxDailyFinds       Int   @default(20)
+  maxActiveClaims     Int   @default(5)
+  confidenceThreshold Float @default(0.55)
+
   @@schema("campus")
 }
