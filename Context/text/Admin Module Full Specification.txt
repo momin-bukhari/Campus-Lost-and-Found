@@ -1,0 +1,1052 @@
+Admin Module: Full Specification
+
+
+
+
+Admin Module: Full Specification
+Lost & Found Platform · Written to be handed to an AI builder · Companion to the Student
+Module specification
+
+
+
+1. How to read this document
+       This document fully describes the Admin module: the dashboard used by the person
+       at a school's lost and found desk, plus the small Super admin area that sets up
+       reference data.
+       The shared foundation is defined once in the Student Module: Full Specification,
+       Sections 3 to 6: data model, statuses and transitions, global business rules (R1 to R16)
+       and shared services (DirectoryService, ClassifierService, MatchService,
+       NotificationService, AuditService, FileStorage, Scheduler). This document uses those
+       names and does not repeat them. Read both documents together.
+       No technology stack is mandated. Desktop-first responsive web (works on tablets), a
+       REST-style API, a relational database.
+       MUST means required, SHOULD means strongly recommended, MAY means optional.
+
+
+2. Admin principles
+   1. Speed first. The product exists because the paper register is slow. Scanning, one-click
+      actions, pre-filled data and keyboard use come before anything else.
+   2. The app informs, the admin decides. There is no approve or reject step. The app
+      shows claimants and notices. The admin decides in person. Nothing blocks a handover
+      (R5).
+   3. Record everything. Every admin action is logged with the admin, time and
+      before/after values (AuditService). Nothing is deleted. Corrections are new entries.
+   4. School-scoped. An admin sees only their own school's records.
+   5. Neutral language. Say "not found at desk", never "stolen" or "lost by the desk" (R13).
+   6. No proxy collection (R14). The person collecting must be the owner, recorded by
+      scanning their own card.
+
+
+
+
+                                                                                         Page 1 of 21
+Admin Module: Full Specification
+
+
+
+
+3. Access, accounts and scoping
+
+3.1 Accounts
+       Admin accounts are created only by the super admin: name, email, school, desk(s),
+       temporary password. The admin must change the password on first login. There is no
+       public admin sign-up.
+       One account per person. Shared desk logins are not allowed, because every action
+       must name the person who did it.
+       Login uses email and password. Five failed attempts lock the account for 15 minutes.
+       Sessions end after 8 hours, and the screen locks after 15 minutes idle (password
+       needed to continue) because desks are semi-public.
+
+
+3.2 Scope rules (what an admin of school S can see)
+
+  Data                                          Visible when
+
+  Desk found items ( at_desk )                   desk_school_id = S
+
+  In-place found items                           found_school_id = S
+
+  Lost requests                                 Any of the request's areas is in school S. The
+                                                admin sees the whole request
+
+  Claims and handovers                          They belong to a desk item in scope
+
+  Audit events                                  The entity they refer to is in scope
+
+  Student directory                             Name, CMS ID and school of any student
+                                                (needed to identify a collector or finder). No
+                                                other directory data
+
+  Everything else (other schools' items,        Not visible. Direct links to out-of-scope
+  requests, claims)                             records show a not-found page
+
+
+The super admin has no scope limit. Scoping is enforced on the server for every query and
+action, never only in the interface. If a school has several desks, an admin can be assigned
+to one or more desks and sees the school's data. The desk chosen at login (or default) is
+stamped on registrations.
+
+
+
+
+                                                                                            Page 2 of 21
+Admin Module: Full Specification
+
+
+
+
+4. Layout and GUI conventions
+       Left sidebar: Dashboard · Register item · Pending confirmation · Handover · Handover
+       schedule · Claim requests · Found reports · Lost requests · Records · Students · (later)
+       Shelf audit · Reports. Counters on the sidebar show: pending confirmations (with a
+       red dot when anything is over 48 hours old), contested items, and items awaiting
+       collection.
+       Top bar: global search box and a Scan box, the admin's name and desk, and a logout
+       menu.
+       Persistent Scan box. A USB barcode scanner acts like a keyboard that types a value
+       and presses Enter, so a focused text field is all that is needed. The field keeps focus
+       after every action. What a scan does depends on the page:
+              On Register item: fills the finder.
+              On Handover: fills the taker.
+              On Pending confirmation: filters the queue to that student's items.
+              Elsewhere: opens that student's profile (Section 14).
+              A scanned item tag ID opens that item.
+       Scan result feedback: a short sound and a green flash on success; a red flash and
+       Card not recognised. Type the CMS ID instead on failure. Every scan field has a Type
+       CMS ID fallback and a camera scan button (laptop webcam) for desks without a
+       scanner. All scans resolve through DirectoryService.getByBarcode / getByCmsId .
+       Keyboard shortcuts: / focus search, N new item, H handover, P pending queue,
+        Enter confirm the primary action, Esc close a panel.
+       Detail side panels (drawers) open over lists so the admin keeps their place. Full pages
+       are used only for item detail and student profile.
+       Tables: sortable and filterable, 25 per page, filters remembered per admin. Status
+       chips use consistent colours and wording.
+       Live updates: the pending queue, claim list and counters refresh automatically (about
+       every 30 seconds) and show a quiet New items banner rather than jumping.
+       Confirm dialogs appear only for hard-to-undo actions (bulk not-found, handover
+       reversal, merge).
+       A small connection indicator warns if the network drops, and unsaved forms keep
+       their content.
+
+
+
+5. Dashboard (home)
+Clickable tiles (each opens the matching list, pre-filtered):
+
+   1. Pending confirmation: count and age of the oldest (amber at 24 hours, red at 48).
+
+
+
+                                                                                         Page 3 of 21
+Admin Module: Full Specification
+
+
+
+
+   2. Contested items: desk items with 2 or more active claims.
+   3. Awaiting collection: held items with at least one active claim.
+   4. New lost requests (today and last 7 days) relevant to the school.
+   5. Hidden from students soon: desk items reaching 30 days within 7 days (a hint for the
+       admin to check the shelf).
+   6. Today: items registered, handovers recorded, not-found results.
+   7. Uncategorised items: count of items in General (the classifier was not confident). A
+       shortcut to review them, set a category by hand if needed, or leave them for browsing.
+
+Below the tiles: a Recent activity feed (last 20 audit events in scope, with who did what)
+and three large buttons: Register item, Handover, Search.
+
+
+6. Register an item (walk-in intake)
+Used when a student, staff member or visitor hands an item to the admin at the desk. The
+target is under one minute.
+
+
+6.1 Screen flow
+   1. Who found it. Tabs: Student (default), Staff, Visitor, Unknown.
+              Student: scan the card (or type the CMS ID, or search by name). The card panel
+              fills in name, CMS ID and school from the directory. A student with an
+               restricted account is allowed but shown a notice.
+              Staff: free text for name or staff ID (and optional department).
+              Visitor: free text name (optional contact). Also used for a person who is not in the
+              directory.
+              Unknown: nothing to enter.
+   2. Is this already reported? Before creating a new record the screen lists likely existing
+       records: (a) this finder's pending_dropoff items at this desk, and (b) in_place
+       items at this school (searchable by category and location). If the admin picks one:
+              A pending item: the screen switches to the Present confirmation (Section 7) with
+              the record pre-loaded. No duplicate is created.
+              An in-place item: a new desk record is created and linked ( linked_item_id ), the
+              in-place record becomes moved_to_desk , and the history of both is shown
+              together.
+              Otherwise the admin chooses No, this is a new item.
+   3. Photo (mandatory). Webcam capture, phone upload or file upload; up to 5. After
+      saving, the system categorises the item automatically from the photos. The admin
+       does not pick a category at intake. The Save button stays disabled until at least one
+
+
+
+                                                                                            Page 4 of 21
+Admin Module: Full Specification
+
+
+
+
+       photo exists (R1).
+   4. Item details:
+
+
+  Field                            Required           Notes
+
+  Category                         Automatic (not     Assigned by the ClassifierService from the
+                                   entered)           photos right after saving (Student spec
+                                                      Section 6.2). Shown on the success screen. If
+                                                      its confidence is below the threshold the
+                                                      item is saved uncategorised and listed under
+                                                      General
+
+  Where it was                     Yes                School (default the admin's), location from
+  found                                               the list, optional note. Required even for
+                                                      items handed over in person
+
+  Found time                       Yes                Default now, editable, not in the future
+
+  Description                      No                 Up to 500 characters
+
+  Shelf or bin                     No (recommended)   Choose from the desk's shelf list or type. The
+                                                      last used value is pre-filled
+
+  Desk                             Yes                Defaults to the admin's desk
+
+
+   5. Save ( Enter ). The record is created as a verified desk item (the admin is the one
+       receiving it).
+
+
+6.2 What Save does
+   1. Validate (R1, R2). Create FoundItem : item_type = at_desk , status =
+       held_at_desk , source = admin_direct , finder fields as chosen, reported_at =
+       verified_at = now , verified_by = this admin , verification_result =
+       present , visible_from = now , visible_until = now + 30 days (R6).
+
+   2. Generate the tag ID: {school code}-{YYMM}-{4-digit running number per
+       school} (for example SOC-2611-0042 ). It is unique.
+   3. Store photos and run automatic classification (category assigned, or left
+      uncategorised below the threshold). Write AuditEvents: item_registered and
+        desk_verified_present .
+   4. Run MatchService trigger 2. Matching students receive their one match email (R9).
+   5. Success screen: the tag ID shown in large text, a Print tag button (a label with tag ID,
+       the assigned category or General, date and a barcode of the tag ID) to attach to the
+       physical item, Register another (scan box focused, ready for the next finder), and
+       View item.
+
+
+                                                                                                 Page 5 of 21
+Admin Module: Full Specification
+
+
+
+
+The success screen also shows the category the system assigned (or General), with a
+Correct category link in case it is wrong or the item landed in General. A correction is an
+admin override, stored as admin_corrected and logged.
+
+
+6.3 Fallbacks
+       Scanner not working or card forgotten: type the CMS ID, search by name, or use the
+       camera scan. If the person is not in the directory, record them as Visitor.
+       Classifier unavailable: the item is saved uncategorised (pending_retry) and the
+       system retries the classification in the background. Saving is never blocked by it. The
+       admin can also set the category by hand.
+       No webcam: upload a photo from a phone or file. Still mandatory.
+       Network drops while saving: the form stays on screen and Retry is offered. A one-
+       time key prevents a duplicate record if the first attempt actually succeeded.
+       Printer unavailable: the tag ID can be written by hand. The system does not depend
+       on printing.
+
+
+7. Pending confirmation queue
+Where student pre-registrations ( pending_dropoff ) are verified. This is how the admin
+settles the reported versus verified difference (Student spec Section 2).
+
+
+7.1 The list
+       Scoped to pending desk items whose desk_school_id is the admin's school. Oldest
+       first.
+       Columns: age since reported_at (amber over 24 hours, red over 48), photo, category,
+       finder (name, CMS ID), hand-in mode badge (Will hand to admin / Left unattended),
+       time reported, original found location.
+       Filters: hand-in mode, category, age. Scanning a student's card filters the list to that
+       student's items (the quick path when the finder arrives to hand the item over).
+       Row click opens a drawer with all photos, the finder's details and a short history.
+
+
+7.2 Actions
+       Present (green). Optional inline fields: shelf (last value pre-filled), corrected category
+       or description, replacement photo. One click plus Enter .
+              Effects: status = held_at_desk , verified_at = now , verified_by = admin ,
+               verification_result = present , tag ID generated, student visibility window
+              restarts from now, AuditEvent desk_verified_present , email the finder
+
+
+
+
+                                                                                           Page 6 of 21
+Admin Module: Full Specification
+
+
+
+
+              ( dropoff_confirmed ). The item becomes claimable by students.
+       Not found at desk (red). Optional reason (dropdown: Not on shelf / Returned to finder
+       / Other) and note.
+              Effects: status = not_found_at_desk , verification_result = absent ,
+               verified_at and verified_by set, reported_at kept. AuditEvent
+               desk_verified_absent . Email the finder neutrally ( dropoff_not_found ). The
+              item leaves student browse. The record is never deleted.
+              The item detail shows the window of uncertainty: Reported 2:10 PM, checked
+              4:30 PM (2 h 20 min).
+       Bulk: select several rows and Mark selected present or Mark selected not found
+       (the latter asks for confirmation).
+       It turned up later: on any not_found_at_desk item, Found again (requires a note)
+       sets held_at_desk and logs a new event. The earlier absent result stays in the
+       history.
+       Withdrawn by the student reports leave the queue and stay in Records.
+
+
+7.3 Fallbacks
+       Item present but details wrong: correct them in the same panel before confirming
+       (logged with before/after).
+       Photo does not match the physical item: add a new photo and note it.
+       Two student reports for the same physical item: use Merge (Section 8.3), then confirm
+       one.
+
+
+8. Found reports
+
+8.1 The list
+Every found item in the admin's scope, both in_place and at_desk .
+
+       Tabs: All · Pending · Held at desk · In place · Not found at desk · Handed over · Hidden
+       from students (past the 30-day window, R6).
+       Filters: category (including Uncategorised / General), status, found location, date
+       range, finder CMS ID, tag ID or reference number, contested only.
+       Columns: photo, reference or tag ID, category, type, status chip, where found or held,
+       finder, key dates, active-claim count, Contested badge.
+
+Browse by category. A toggle switches the list to a category grid (icon, name, count,
+including a General tile), the same way students browse. Admins use it to look through
+one category quickly and to review the General items the system could not categorise.
+
+
+
+                                                                                          Page 7 of 21
+Admin Module: Full Specification
+
+
+
+
+8.2 Item detail page
+       Header: photo carousel, tag ID, reference number, status chip, contested badge,
+       visibility line (Visible to students until 12 Dec or Hidden from students since 12 Dec).
+       Overview tab (admin-only facts): finder type, name and CMS ID; reported time;
+       verified time and who verified; verification result; shelf; found location and note;
+       desk; linked records (for example the in-place report it came from); predicted versus
+       final category; created by.
+       Claims tab: claimants for this item (Section 10).
+       Timeline tab: the full audit history in order, with the actor and the before/after values.
+       Notes tab: internal notes (admin only), each with author and time.
+
+
+8.3 Admin actions on an item
+
+  Action                                     Rules and effects (all logged)
+
+  Edit details                               Description, found location, shelf, and the
+                                             category. A category edit is a manual correction
+                                             that overrides the automatic one (stored as
+                                             admin_corrected) and is also how an admin
+                                             categorises an item sitting in General. Category or
+                                             location changes re-run matching without
+                                             repeating emails (R9)
+
+  Add photo                                  Appends to the item
+
+  Print tag                                  Prints the label again
+
+  Mark not found at desk                     For a held_at_desk item that is missing. Status
+                                             not_found_at_desk , requires a note. Active
+                                             claims become closed_item_unavailable and
+                                             claimants get an in-app notice
+
+  Found again                                 not_found_at_desk → held_at_desk , requires a
+                                             note. Previous claims are not revived. Students can
+                                             claim again
+
+  Move to desk (in-place items)              Opens the Register flow pre-filled and linked
+                                             (Section 6.1 step 2). The in-place record becomes
+                                              moved_to_desk
+
+  Mark still there / gone (in-place          Same effect as a student update, but counts as an
+  items)                                     admin confirmation
+
+
+
+
+                                                                                           Page 8 of 21
+Admin Module: Full Specification
+
+
+
+
+  Action                                   Rules and effects (all logged)
+
+  Merge duplicates                         Pick a second record of the same object. The
+                                           primary record keeps its identity and gains the
+                                           other's photos. The other becomes withdrawn
+                                           with merged_into pointing at the primary, and
+                                           both finders stay recorded. Needs confirmation
+
+  Relist for students                      For items past 30 days. Sets a new visible_until
+                                           (now + 30 days). Optional, logged
+
+  Add note                                 Internal only
+
+  Flag finder                              Opens the user-flag form (Section 15)
+
+  Re-run classification                    Runs the classifier again on the item's photos, for
+                                           example after adding a clearer photo. Sets the
+                                           category only if confidence is at or above the
+                                           threshold and never overwrites an admin
+                                           correction. Logged
+
+
+The finder of an item is visible to admins only (R12). Students never see it.
+
+
+9. Lost requests (admin view)
+
+9.1 The list
+All open and closed lost requests with at least one area in the admin's school. Columns:
+reference, student (name and CMS ID), category, area chips, created date, expiry date,
+match count. Filters: category, status, location, date, student CMS ID.
+
+
+9.2 Detail
+Everything the student entered, including the private proof detail and description,
+photos, areas and history. A Suggested matches panel lists found items in the admin's
+scope ranked by the MatchService score (held-at-desk items first), each with its reasons
+and a button to open the item.
+
+
+9.3 Actions
+       Add note.
+       File on behalf of a student: button New lost request. Scan the student's card (or type
+       the CMS ID), then the same form as the student's (Student spec Section 10.1). The
+       request is stored with created_by_admin_id and appears in the student's own list.
+
+
+
+
+                                                                                          Page 9 of 21
+Admin Module: Full Specification
+
+
+
+
+       Useful when a student comes to the desk to report a loss.
+       Close on behalf: with a reason (found, no longer needed). Logged.
+       Admins do not edit a student's description. They add notes.
+
+
+10. Claim requests
+
+10.1 The list
+All claims on the admin's desk items, grouped by item and sorted with contested items
+first, then oldest claim.
+
+       Item header: photo, tag ID, category, shelf, number of active claims, Contested badge
+       when there are 2 or more.
+       Claim row: claimant name, CMS ID, school, proof text, submitted time, and whether
+       the student also has an open lost request in the same category (with a link that shows
+       that request's private proof detail).
+       Toggle Show closed claims (withdrawn, fulfilled, closed) for history.
+
+
+10.2 Actions
+       Compare claimants (for contested items): a side-by-side panel with each claimant's
+       proof text, lost-request proof detail and claim time.
+       Start handover: goes to the Handover screen with this item pre-selected.
+       Open student profile (Section 14).
+       Add note to the item (for example Checked IDs, descriptions don't match).
+       There is no approve, reject or ranking control. The app never picks a winner (R5).
+       Claims close automatically at handover (Section 11.3) or when the claimant withdraws.
+
+
+11. Handover
+The most important admin flow. It records the admin's in-person decision and must take
+about three steps.
+
+
+11.1 Screen flow
+Entry points: sidebar Handover, shortcut H , Start handover buttons on claim rows, the
+schedule and item pages.
+
+   1. Taker. Large scan box: Scan the card of the person collecting. The directory fills a card
+       panel (name, CMS ID, school). If the account is restricted , a notice appears
+       (informational only). Alternatives: Type CMS ID, camera scan, or the tab Not a
+
+
+
+                                                                                        Page 10 of 21
+Admin Module: Full Specification
+
+
+
+
+       student (visitor name, ID type and number, required note).
+   2. Item. The screen lists desk items the taker has actively claimed, pre-selecting it if
+       there is exactly one. Otherwise the admin scans the item's tag ID, types it, or searches
+       held items (walk-in path). Items hidden from students after 30 days can still be found
+       and handed over.
+   3. Information notice (never blocks). One of:
+              Green: This student has an active claim on this item (submitted 10:42).
+              Amber: No prior claim by this student.
+              Amber with a count: N other students have also claimed this item. Expandable list
+              of the other claimants and their proof text.
+              Extra lines when relevant: This student is the finder of this item; This student has
+              an open lost request in this category (with its private proof detail).
+   4. Confirm. Optional note, then Record handover ( Enter ). The panel also states The
+       person collecting must be the owner. There is no field for collecting on someone
+       else's behalf (R14).
+
+
+11.2 What Record handover does
+   1. Validate: the item is held_at_desk and in scope.
+   2. Create Handover : item, taker (CMS ID or manual visitor fields), admin, handed_at =
+       now , the notice snapshot (had a claim, number of other claims), note.
+
+   3. Set the item handed_over .
+   4. Claims: the taker's active claim becomes fulfilled . All other active claims become
+        closed_handed_to_other . Withdrawn claims stay. The contested flag clears.
+   5. Notifications: in-app claim_fulfilled to the taker and claim_closed to the other
+       claimants (neutral wording, no names).
+   6. AuditEvent handover_recorded with admin, taker and notice snapshot.
+   7. If the taker has an open lost request in the item's category, ask Close this student's
+       lost request? (Yes sets closed_handed_over ; No leaves it open).
+   8. Success screen with a printable receipt (item, taker, time, admin) and Next handover
+       (scan box focused).
+
+
+11.3 Walk-ins and special cases
+       Walk-in with no online claim: allowed. Recorded with notice no prior claim.
+       Visitor collector: recorded with the manual details and flagged visitor collector in the
+       record.
+       Wrong taker recorded: Correct taker on the handover re-scans or retypes the
+       person. This is a new logged edit and the original value stays visible.
+
+
+                                                                                            Page 11 of 21
+Admin Module: Full Specification
+
+
+
+
+       Reverse a handover: on the handover entry, Reverse (needs a reason and
+       confirmation). Effects: reversed_at , reversed_by and reason stored, item returns
+       to held_at_desk , the claim statuses that were changed return to their previous
+       values (kept in the audit entry), AuditEvent handover_reversed . The original
+       handover stays in the history.
+       Taker's card unavailable: type the CMS ID or search by name.
+
+
+12. Handover schedule
+An admin-only working view. There are no time slots, and students never choose a
+pickup time. Its purpose is to give the admin everything needed before a handover and to
+keep the record of handovers afterwards.
+
+Tab 1: Awaiting collection. Held desk items that have at least one active claim, contested
+first, then by oldest claim. Columns: photo, tag ID, shelf, claimants (names), claim count,
+oldest claim time, Contested badge. Expanding a row shows each claimant with their
+proof text. Start handover opens the Handover screen. A switch Show all held items lists
+unclaimed items too.
+
+Tab 2: Completed handovers. Log of every handover: time, item (photo, tag ID), taker
+(name, CMS ID, or visitor), admin, notice snapshot (had claim / no prior claim / N others
+claimed), note, and a Reversed badge where applicable. Filters: date range, admin, taker
+CMS ID, category. Export to CSV.
+
+
+13. Records and audit log
+
+13.1 Search
+One search box (top bar and Records page) finds anything in scope by: tag ID, reference
+number, CMS ID, student name, category, keyword in descriptions or notes. It includes
+items older than 30 days and all closed records. Results are grouped (Items, Lost
+requests, Students, Handovers).
+
+
+13.2 Audit log view
+       A chronological, filterable list: actor, role, action, entity, time, and a before/after view
+       for edits.
+       Filters: date range, action type, actor, entity type, CMS ID (any role: finder, claimant,
+       taker), item.
+       Per-item and per-student timelines use the same data.
+
+
+
+
+                                                                                             Page 12 of 21
+Admin Module: Full Specification
+
+
+
+
+       Actions logged include: item_registered , pre_registration_created ,
+        desk_verified_present , desk_verified_absent , item_found_again ,
+        item_edited , category_changed , item_merged , claim_created ,
+        claim_withdrawn , handover_recorded , handover_corrected , handover_reversed ,
+        lost_request_created , lost_request_closed , in_place_status_updated ,
+        note_added , user_flagged , notification_sent , relisted .
+       Read-only. No screen or endpoint edits or deletes an audit entry.
+
+
+13.3 Export
+A filtered view can be exported as CSV or a printable report, for example to show a school
+official the full history of one disputed item.
+
+
+14. Student profile (admin view)
+Opened by scanning a student's card on any page, searching by CMS ID or name, or
+clicking a name anywhere.
+
+       Header: name, CMS ID, school, email (from the directory), account status, any flag
+       notice (Section 15).
+       Counters: items found, claims made, items collected, open lost requests.
+       Tabs: Found items (as finder), Claims, Collected (handovers where they were the
+       taker), Lost requests, Timeline.
+       Only records inside the admin's scope are listed. A student's activity at another
+       school's desk is not shown.
+       Actions: File lost request on their behalf, Flag user, Start handover with this student
+       pre-filled as the taker.
+       Why it matters: if an item is later reported as taken by the wrong person, the admin
+       can search the CMS ID and see exactly what that person collected and when.
+
+
+15. User flags (abuse control)
+       An admin can flag a student with a reason (for example repeated false claims, false
+       found reports, abusive notes). The flag, admin and time are logged.
+       A flag is information only. Every admin sees a flag notice on that student's profile and
+       at handover. It does not block anything.
+       Only the super admin can set a student's account to restricted (read-only) or
+        disabled , or resolve a flag.
+
+
+
+
+                                                                                        Page 13 of 21
+Admin Module: Full Specification
+
+
+
+
+16. Shelf audit (later phase)
+       Start audit: the app lists every held_at_desk item for the desk, with photo, tag ID
+       and shelf.
+       The admin ticks items physically present, with scan-to-tick using tag IDs. Progress
+       can be saved and resumed.
+       Finish: every unticked item becomes not_found_at_desk (AuditEvent
+        shelf_audit_missing , with the audit's start time as the "last seen" marker). The
+       admin reviews the list before confirming.
+       A past audit is stored with its date, admin, counts and results. Items found later can
+       be set to Found again (Section 8.3).
+
+
+
+17. Reports (later phase)
+Per school and date range: items registered, items handed over, recovery rate, average
+time from found to handover, not-found results, items passing 30 days uncollected,
+busiest found locations, most frequent categories, lost requests opened and closed,
+number of contested items, classification results (share categorised automatically, share
+left in General, and how often an admin corrected the category). Each report can be
+exported.
+
+
+18. Super admin area (setup and configuration)
+A separate section that only the super_admin role can open.
+
+
+  Area                             What it does
+
+  Schools and desks                Create or edit schools (name, code) and desks
+
+  Locations                        Manage each school's location list (add, rename,
+                                   deactivate)
+
+  Categories                       Manage the category list and icons. A new
+                                   category becomes available to the classifier with
+                                   no retraining
+
+  Shelves                          Optional shelf or bin list per desk
+
+  Admin accounts                   Create admins (name, email, school, desks), reset
+                                   passwords, deactivate. Accounts are never
+                                   deleted
+
+
+
+
+                                                                                        Page 14 of 21
+Admin Module: Full Specification
+
+
+
+
+  Area                                  What it does
+
+  Student accounts                      Search students, set restricted or disabled ,
+                                        resolve flags
+
+  Student directory                     The directory is read-only data behind
+                                        DirectoryService. For the project it is seeded with
+                                        mock data (see Section 24). Later it can be
+                                        replaced by an import or a university API without
+                                        any change elsewhere
+
+  Settings                              Student visibility window (30 days), lost request
+                                        lifetime (60 days) and reminder lead time (5 days),
+                                        pending-alert thresholds (24 and 48 hours), abuse
+                                        limits (R16), classifier confidence threshold (0.55),
+                                        email sender details and templates
+
+  System audit view                     The full audit log across all schools
+
+
+Reference data is deactivated, never deleted, and changes affect only new records. Old
+records keep their original values.
+
+
+19. How the Admin module interacts with the database, services
+and the Student module
+
+  Admin action                     Database writes              Services involved               Student-side
+                                                                                                effect
+
+  Register item                    FoundItem (verified),        DirectoryService (finder),      Item appears in
+                                   ItemPhoto ,                  ClassifierService,              Browse; matching
+                                   AuditEvent                   FileStorage,                    students get one
+                                                                MatchService,                   email
+                                                                NotificationService
+
+  Mark pending                     FoundItem status and         NotificationService             Item becomes
+  Present                          verification fields, tag                                     claimable; the
+                                   ID, visibility window,                                       finder is emailed
+                                    AuditEvent ,
+                                   Notification
+
+  Mark pending                     FoundItem status and         NotificationService             Item leaves
+  Not found                        verification fields,                                         Browse; the finder
+                                   AuditEvent ,                                                 is emailed
+                                   Notification
+
+
+
+
+                                                                                                             Page 15 of 21
+Admin Module: Full Specification
+
+
+
+
+  Admin action                     Database writes           Services involved           Student-side
+                                                                                         effect
+
+  Found again                      FoundItem status,         AuditService                Item reappears in
+                                   AuditEvent                                            Browse
+
+  Edit item                        FoundItem ,               MatchService (re-run, no    Browse updates
+  details                          AuditEvent                repeat emails)
+                                   (before/after)
+
+  Merge                            Secondary item            AuditService                Neither finder is
+  duplicates                       withdrawn +                                           told about the
+                                   merged_into , photos                                  other
+                                   moved, AuditEvent
+
+  Move in-place                    New FoundItem             MatchService                The in-place listing
+  item to desk                     (linked), old status                                  is replaced by the
+                                    moved_to_desk ,                                      desk listing
+                                   AuditEvent
+
+  Record                           Handover , FoundItem      DirectoryService (taker),   Taker's claim:
+  handover                         status, Claim statuses,   NotificationService         Handed to you.
+                                    AuditEvent ,                                         Others: No longer
+                                   Notification                                          available
+
+  Correct or                       Handover fields           AuditService                Item may return to
+  reverse                          (reversal fields),                                    Browse
+  handover                          FoundItem , Claim ,
+                                   AuditEvent
+
+  File lost                        LostRequest , areas,      MatchService                Request appears
+  request on                       AuditEvent                                            in the student's
+  behalf                                                                                 list; matches run
+
+  Close lost                       LostRequest ,             None                        Request moves to
+  request on                       AuditEvent                                            Closed
+  behalf
+
+  Add note /                       AdminNote or              None                        None (admin-only)
+  flag user                        UserFlag ,
+                                   AuditEvent
+
+  Search /                         Read-only                 None                        None
+  export
+
+
+Reads: every list is a database query filtered by the scope rules in Section 3.2. Counters
+on the sidebar and dashboard are cheap count queries refreshed on a timer.
+
+
+
+
+                                                                                                      Page 16 of 21
+Admin Module: Full Specification
+
+
+
+
+Background jobs that affect admin data: the hourly visibility sweep, the daily flagging of
+pending items over 48 hours, and email retries (Student spec Section 6.7).
+
+
+20. Admin-side API outline
+REST-style and role-protected. Scope is checked on the server for every call. Paths are
+suggestions.
+
+
+  Method and path                                Purpose
+
+   POST /admin/auth/login , /logout ,            Admin sessions
+   /change-password
+
+   GET /admin/dashboard                          Counters and recent activity
+
+   GET /directory/scan/{barcode} , GET           Card and student lookup (name, CMS ID,
+  /directory/{cms_id} , GET                      school only)
+  /directory/search?q=
+
+   POST /admin/items                             Register a desk item
+
+   GET /admin/items , GET /admin/items/{id}      Found reports list and detail
+
+   PATCH /admin/items/{id}                       Edit details
+
+   POST /admin/items/{id}/present , /not-        Verification actions
+  found , /found-again
+
+   POST /admin/items/bulk-verify                 Bulk Present or Not found
+
+   POST /admin/items/{id}/move-to-desk ,         Special item actions
+   /merge , /relist , /in-place-status
+
+   POST /admin/items/{id}/notes , GET            Notes and history
+  /admin/items/{id}/timeline
+
+   GET /admin/pending                            Pending confirmation queue
+
+   GET /admin/lost-requests , GET                Lost requests
+  /admin/lost-requests/{id} , POST
+  /admin/lost-requests , POST /admin/lost-
+  requests/{id}/close
+
+   GET /admin/claims (grouped by item)           Claim requests
+
+   POST /admin/handovers , PATCH                 Handover recording
+  /admin/handovers/{id} (correct), POST
+  /admin/handovers/{id}/reverse
+
+
+
+
+                                                                                    Page 17 of 21
+Admin Module: Full Specification
+
+
+
+
+  Method and path                                   Purpose
+
+   GET /admin/handovers , GET                       Completed log and awaiting-collection list
+  /admin/schedule
+
+   GET /admin/students/{cms_id}                     Student profile (scoped)
+
+   POST /admin/users/{id}/flag                      Flag a student
+
+   GET /admin/search?q= , GET /admin/audit ,        Search, audit, export
+   GET /admin/export
+
+   POST /admin/shelf-audits , PATCH                 Shelf audit (later)
+  /admin/shelf-audits/{id} , POST
+  /admin/shelf-audits/{id}/finish
+
+   /super/*                                         Reference data, admin accounts, student
+                                                    accounts, settings (super admin only)
+
+  POST /admin/items/{id}/reclassify, POST           Re-run automatic classification; manual
+  /admin/items/{id}/category                        category correction (admin override)
+
+
+
+
+21. Permissions summary
+
+  Capability                             Student   Desk admin                       Super
+                                                                                    admin
+
+  Browse items (limited view, all        Yes       Full view, own school            Full, all
+  schools)
+
+  See finder, taker, claimants, shelf,   No        Yes (own school)                 Yes
+  tag ID, notes
+
+  Create lost request / found report     Own       On behalf of a student; direct   Yes
+                                                   registration
+
+  Verify items, record handovers         No        Yes (own school)                 Yes
+
+  Merge, relist, reverse handover        No        Yes (own school)                 Yes
+
+  Flag users                             No        Yes                              Yes
+
+  Restrict or disable users, manage      No        No                               Yes
+  accounts
+
+  Manage schools, locations,             No        No                               Yes
+  categories, settings
+
+
+
+
+                                                                                          Page 18 of 21
+Admin Module: Full Specification
+
+
+
+
+  Capability                              Student    Desk admin                   Super
+                                                                                  admin
+
+  Edit or delete audit entries            No         No                           No
+
+
+
+
+22. Edge cases and error handling
+       Two admins act on the same item at once: every write checks the item's current
+       status and version. The second admin sees This item was just updated. Reload. and
+       nothing is silently overwritten.
+       Handing over an item that another admin just handed over: blocked by the status
+       check with a clear message (this is a data-consistency check, not an ownership
+       decision).
+       Scanner sends a code that matches no student: Card not recognised, with the
+       manual CMS ID fallback.
+       Same student scanned twice quickly: ignored if identical within two seconds.
+       Item reported in place and the finder later hands the same object in: use the link
+       flow in Section 6.1 step 2 so there is one history.
+       Item verified present but the photo shows something different: add a photo and a
+       note, or mark not found and register a new item.
+       Finder or taker deleted from the directory later: the stored CMS ID and name
+       snapshot on the record stay. Records never lose their people.
+       Admin leaves the university: the account is deactivated, never deleted, so audit
+       entries keep their author.
+       Items past 30 days: hidden from students, still handled normally by admins. Claims
+       made earlier remain visible to the admin.
+       Out-of-scope access (another school's record): not-found response, and the attempt
+       is logged.
+       Large photos or slow network: the upload shows progress and resumes with Retry.
+       Saving never loses entered text.
+       Clock or time zone differences: server UTC for every timestamp and comparison.
+
+
+23. Admin module acceptance checklist
+   1. An admin can only ever see their own school's items, requests, claims and handovers,
+       enforced on the server.
+   2. Registering a walk-in item takes a card scan, a photo, a category confirmation and a
+       location, then produces a unique tag ID and a printable label.
+
+
+
+                                                                                       Page 19 of 21
+Admin Module: Full Specification
+
+
+
+
+   3. Registration cannot be saved without a photo and the original found location.
+   4. Scanning works with a USB scanner, typed CMS ID and camera fallback, and the scan
+       box keeps focus.
+   5. Pending drop-offs appear oldest first. Present and Not found at desk work singly and
+       in bulk. A not-found result keeps the record and shows the reported-to-checked time
+       window. The finder is emailed in neutral wording.
+   6. Claim requests are grouped by item, show claimant CMS ID, name, proof and time, and
+       flag items with 2 or more claims as contested. There is no approve or reject control.
+   7. A handover takes: scan taker, confirm item, record. The informational notice appears
+       and never blocks. The taker's CMS ID, the admin and the time are saved.
+   8. After a handover, the item is handed_over , the taker's claim is fulfilled , other
+       claims are closed, and there is no "collected on behalf of" option anywhere.
+   9. The handover schedule shows awaiting-collection items with claimants and a
+       completed log, with no time slots.
+10. Items older than 30 days vanish from students but remain searchable and handable
+       by admins.
+11. Lost requests for the school can be viewed with private proof details, and an admin
+       can file or close a request on a student's behalf.
+12. Every admin action is in the audit log with before/after values, and no screen can edit
+       or delete audit entries.
+13. The super admin can manage schools, desks, locations, categories, admin accounts
+       and settings without code changes.
+14. Automatic categorisation: no found-report or intake form has a category field. Every
+       found item is categorised from its photos. Items below the confidence threshold are
+       uncategorised and appear under General. Admins can browse and filter by category
+       (including General), correct a category, and re-run classification, and every change is
+       logged.
+
+
+24. Mock data and suggested build order
+
+24.1 Mock student directory (for the course project)
+Seed the directory with at least 3 schools, 2 desks, 10 locations per school, 12 categories
+and about 60 students: each with CMS ID, name, school, email at a university-style
+domain, and a unique barcode value equal to or derived from the CMS ID. Include a few
+students who share a school, a student with no matching account yet, and one
+
+
+
+
+                                                                                        Page 20 of 21
+Admin Module: Full Specification
+
+
+
+
+ restricted account for testing. Seed 2 admin accounts (one per school) and 1 super
+admin. Because everything reads students through DirectoryService, replacing this seed
+with the real university data later changes no other part of the system.
+
+
+24.2 Suggested build order
+   1. Foundation: data model, authentication and roles, school scoping, DirectoryService
+       (mock), AuditService, FileStorage.
+   2. Core flows: found reports (both types), admin direct registration, pending queue,
+       browse, claims, handover, handover schedule, records.
+   3. Student flows and alerts: lost requests with multiple areas, MatchService, one-email-
+       per-item notifications, in-place status updates, contested flag.
+   4. Differentiators: ClassifierService (zero-shot categorisation), image similarity in
+       ranking, shelf audit, reports.
+   5. Hardening: rate limits, idle lock, retries, edge cases, export.
+
+
+
+
+                                                                                       Page 21 of 21
+

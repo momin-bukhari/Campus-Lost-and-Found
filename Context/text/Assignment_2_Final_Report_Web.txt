@@ -1,0 +1,148 @@
+  --
+  --
+
+ASSIGNMENT: 2
+WEBSITE DESIGN AND PROTOTYPING
+
+Campus Lost & Found
+
+Team MBM
+
+Group Members
+
+Syed Abdul Momin Bukhari — CMS ID: 501993
+
+Bilal Ahmad — CMS ID: 504235
+
+Mutee Ullah Akhtar — CMS ID: 507482
+
+  ------------------------
+  CS-344 Web Engineering
+  ------------------------
+
+Campus Lost & Found
+
+1. Project Idea and Refinements
+
+Campus Lost & Found is a university web platform that helps students
+report lost or found belongings and lets each school desk maintain a
+searchable record. The proposal in Assignment 1 aimed to reduce reliance
+on paper registers, make found items easier to locate, and maintain a
+clear record of item handovers.
+
+The current prototype develops that proposal into separate public,
+student and desk-admin interfaces. Students can browse listings, submit
+lost requests, report found items, check notifications and track claims.
+Desk staff can register items received directly, confirm reported
+drop-offs, review claims, and record handovers. A separate
+super-administrator area represents school, category and account
+management.
+
+Found-item reporting distinguishes an item left at its location from one
+brought to a desk. The interface requires a photo and presents automatic
+categorisation after submission. Desk items must be verified before
+claiming; the final handover decision remains with staff in person.
+These steps make the difference between a student report and verified
+desk custody clear.
+
+2. Target Users and Layout
+
+The student side uses a responsive, mobile-oriented layout because
+reporting an item and taking its photo are likely to happen on campus.
+The administrative side is designed for desktop use, with lists, record
+details, search and verification actions suitable for regular desk
+operations.
+
+3. Visual Identity
+
+The current prototype uses a restrained teal and yellow palette,
+supported by pale backgrounds and dark readable text. The colour choices
+keep the screens consistent and separate important actions from
+supporting information.
+
+  Colour         Code      Use
+  -------------- --------- ------------------------------
+  Deep teal      #0B3D3A   Headers and major navigation
+  Primary teal   #134E4A   Main action buttons
+  Yellow         #E9C94A   Highlighted actions
+  Pale mint      #F0F9F5   Supporting panels
+  White          #FFFFFF   Forms and cards
+
+Typography: DM Sans is used for body text, form labels and controls,
+while Fraunces is loaded for display-style headings. The balance
+supports a clear interface without excessive decoration.
+
+4. Design Approach
+
+The initial wireframes identify the principal sections before full
+styling: public entry and navigation, student browsing and reporting,
+and the admin dashboard with pending work. Consistent navigation and
+repeated card/form layouts help users understand where to go next.
+
+5. Low-Fidelity Wireframes
+
+Three wireframes are required to show the structure and navigation
+before colours and final visual styling.
+
+Figure 1. Public landing page — header, main message and entry actions
+
+  ----
+  []
+  ----
+
+Figure 2. Student dashboard or browse page — search, item cards and
+navigation
+
+  ----
+  []
+  ----
+
+Figure 3. Desk admin dashboard — pending confirmation, records and quick
+actions
+
+  ----
+  []
+  ----
+
+6. Clickable Prototype
+
+The Figma Make prototype demonstrates a representative journey through
+the website. A student can enter the portal, browse found-item cards,
+view item details, and submit a claim where the item is eligible. The
+report flow separately covers lost requests and found items left in
+place or handed to a desk. On the admin side, staff can review reported
+drop-offs, register walk-in items and record an in-person handover.
+
+The goal of this assignment is to demonstrate layout and navigation
+rather than a working database or deployed recognition service. The AI
+classification, matching and notifications shown in the design are
+prototype representations of the proposed functions.
+
+Figure 4. Student prototype — report found item / photo categorisation
+
+  ----
+  []
+  ----
+
+Figure 5. Admin prototype — dashboard / pending verification
+
+  ----
+  []
+  ----
+
+7. Tools Used and Group Contributions
+
+The current clickable prototype is prepared in Figma Make using a React
+and TypeScript interface. Layouts were revised against the requirements
+from Assignment 1 and the student and admin module specifications.
+Screenshots and the shared prototype link will be supplied with the
+final submission.
+
+  Member                     Area of contribution
+  -------------------------- -------------------------------------------------------
+  Syed Abdul Momin Bukhari   Team coordination and project integration
+  Bilal Ahmad                Student portal and report documentation
+  Mutee Ullah Akhtar         Admin module and categorisation/matching requirements
+
+Prototype link:
+https://www.figma.com/make/UEwN18L2ATkzKhxWpzmFiO/Design-Lost-Found-Wireframes?t=NlnW09Tz94Ad2FRy-20&fullscreen=1

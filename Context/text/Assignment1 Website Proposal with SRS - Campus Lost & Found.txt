@@ -1,0 +1,472 @@
+ASSIGNMENT: 1 WEBSITE PROPOSAL
+
+Campus Lost & Found
+
+Team Information
+
+-   Team name: MBM
+
+-   Team lead: Syed Abdul Momin Bukhari
+
+-   Group members: 1. Mutee Ullah Akhtar (CMS ID: 507482) 2. Syed Abdul
+    Momin Bukhari (CMS ID: 501993) 3. Bilal Ahmad (CMS ID: 504235)
+
+Purpose of the Website
+
+  Main purpose: A web application that manages lost and found items
+  across the schools of our university. Each school's lost and found
+  desk gets an admin dashboard that replaces the paper register.
+  Students get a portal to report lost and found items, browse, claim
+  items and receive alerts.
+
+Problems it solves:
+
+-   The paper register is slow.
+
+-   Students have no way to know what has been found, and must visit the
+    desk in person.
+
+-   Paper records are hard to search and prove little. If someone takes
+    an item that isn't theirs, there is no reliable trail.
+
+  Why it is needed: It makes returning items quicker for students and
+  desk staff, and it keeps a permanent record of who found, handed in
+  and collected each item and when.
+
+2.  Goals & Objectives
+
+    -   Speed up the desk: Register an item or hand one over in a few
+        steps by scanning the student card barcode.
+
+    -   Help students find their items: Students browse found items by
+        category and receive an email when an item matching their lost
+        request is found in their chosen areas.
+
+    -   Keep a trustworthy record: Log every action so that wrongful
+        collection can be traced.
+
+    -   Be honest about uncertainty: Separate what a finder reports from
+        what the desk has verified. If an item reported at the desk is
+        missing when the admin returns, the record shows the time
+        window.
+
+3.  Target Audience
+
++-----------------+------------------------+------------------------+
+|                 | Students (main users)  | Desk admins            |
++=================+========================+========================+
+| Age group       | About 17 to 25         | Adults, 25 and above   |
++-----------------+------------------------+------------------------+
+| Background      |   University students  |   University staff who |
+|                 |   across all schools   |   run the lost and     |
+|                 |                        |   found desk           |
++-----------------+------------------------+------------------------+
+|   Location      | Local: one university  | Local: their school's  |
+|                 | campus                 | desk                   |
++-----------------+------------------------+------------------------+
+| Technical skill | Average to advanced;   | Beginner to average;   |
+|                 | mostly on              | must be                |
++-----------------+------------------------+------------------------+
+
++---------+----------------------------+----------------------------+
+|         | Students (main users)      | Desk admins                |
++=========+============================+============================+
+|         | mobile                     | simple and fast            |
++---------+----------------------------+----------------------------+
+|   Needs |   Recover lost items       | Register and hand over     |
+|         |   quickly; report found    | items fast; have proof of  |
+|         |   items easily             | every transaction          |
++---------+----------------------------+----------------------------+
+
+  Why they will visit: Students visit when they lose or find something,
+  or when they receive a match email.
+
+  Expected frequency: Students: occasional, event-driven, a few times
+  per semester. Admins: daily, many times per day.
+
+Information to be Collected / Provided
+
+Information provided:
+
+-   A browsable catalogue of found items with photos, category, location
+    and status.
+
+-   Email notifications and in-app updates on matches and drop-off
+    outcomes.
+
+Information collected:
+
+-   Account: university email, CMS ID, name and school (from the student
+    directory).
+
+-   Lost requests: category, areas, optional description, photo and
+    private proof detail.
+
+-   Found reports: photo (mandatory), category, location, and the desk
+    if brought to one.
+
+-   Handover records: CMS ID of the person collecting, the admin, and
+    timestamps.
+
+  Why it is useful: For students, it enables matches and alerts. For the
+  desk, it enables fast lookups and an accountable history.
+
+Content Strategy
+
+Content formats:
+
+-   Photos of items, text descriptions and category labels
+
+-   Email notifications and an in-app notification list
+
+-   A help/guide page for students and admins
+
+Keeping content engaging and up to date:
+
+-   Students can mark left-in-place items as "still there" or "gone".
+
+-   Lost requests expire after 60 days unless the student extends them.
+    Items held at a desk are hidden from students after 30 days.
+
+-   Admins maintain the location and category lists. Students are
+    emailed only about what is relevant to them.
+
+Competitor / Similar Websites
+
++-------------+--------------------------+--------------------------+
+| Website     | Strengths                |   Weaknesses             |
++=============+==========================+==========================+
+| Chargerback |   Mature cloud system    | Built mainly for         |
+|             |   with a found-items     | businesses such as       |
+|             |   database, user         | airlines and hotels;     |
+|             |   notifications,         | commercial; shipping and |
+|             |   payments and shipping; | payment features are not |
+|             |   used by colleges       | needed on a campus       |
++-------------+--------------------------+--------------------------+
+| Crowdfind   |   Used by universities;  |   Centred on one central |
+|             |   a searchable catalogue |   inventory; does not    |
+|             |   of unclaimed items and |   separate reported from |
+|             |   online claim           |   desk-verified items    |
+|             |   submission             |                          |
++-------------+--------------------------+--------------------------+
+| Foundify    | Free app with a simple   |   Relies on the          |
+|             | report form and photo;   |   community; no desk     |
+|             | community-driven         |   accountability or      |
+|             |                          |   handover record        |
++-------------+--------------------------+--------------------------+
+
+  Based on each product's public descriptions.
+
+How ours will be different:
+
+-   Built around each school's desk, with admins seeing only their own
+    school.
+
+-   Two kinds of found report: left in place and brought to a desk. Desk
+    items are tracked as reported and then verified.
+
+-   Scanning a student card barcode records both the finder and the
+    person collecting.
+
+-   A permanent record of every action, which shows if several students
+    claim the same item.
+
+7.  Success Criteria
+
+    -   Registering a walk-in item takes under a minute, and a handover
+        takes about three steps.
+
+    -   Share of found items returned to their owners.
+
+    -   Matching emails reach students for relevant items, and the
+        category suggestion is accepted most of the time.
+
+8.  Group Coordination & Task Delegation
+
+  Communication: A group chat for daily discussion, a weekly team
+  meeting, and a shared code repository and task board to track
+  progress.
+
+  Delegation: Tasks are split by area and reviewed together:
+
++------------------------------+------------------+
+|   Area                       |   Responsibility |
++==============================+==================+
+|   Team lead and coordination |   Abdul Momin    |
++------------------------------+------------------+
+|   Student portal             |   Bilal Ahmad    |
++------------------------------+------------------+
+
++----------------------------------+----------------------------------+
+|   Area                           |   Responsibility                 |
++==================================+==================================+
+|   Admin dashboard                |   Mutee Ullah Akhtar             |
++----------------------------------+----------------------------------+
+|   Back end and database          |   Abdul Momin, Bilal Ahmad,      |
+|                                  |   Mutee Ullah Akhtar             |
++----------------------------------+----------------------------------+
+|   Categorisation and matching    |   Mutee Ullah Akhtar, Abdul      |
+|                                  |   Momin                          |
++----------------------------------+----------------------------------+
+|   Testing, documentation and     |   Bilal Ahmad                    |
+|   report                         |                                  |
++----------------------------------+----------------------------------+
+
+  Fair participation and accountability. Every task has one named owner
+  and a deadline on the task board. Contributions are visible in the
+  repository history. Work is rotated or reassigned if someone falls
+  behind.
+
+Software Requirements Specification (SRS)
+
+1.  Introduction
+
+    1.  Purpose of the system:
+
+  The system is a web application that manages lost and found items
+  across the schools of a university. It gives each school's lost and
+  found desk an admin dashboard in place of the paper register, and
+  gives students a portal to report, search for, claim and be notified
+  about items.
+
+Scope of the system:
+
+In scope
+
+-   Lost requests and found reports (with photos)
+
+-   Desk registration, verification and handover records
+
+-   Claims, matching, email notifications and category suggestions from
+    photos
+
+Out of scope
+
+-   Collection on behalf of another person
+
+-   Automatic approval or denial of handovers (the admin decides in
+    person)
+
+-   SMS or push notifications; transferring items between schools' desks
+
+Definitions, acronyms, abbreviations:
+
++-------------+--------------------------------------------------------+
+|   Term      |   Meaning                                              |
++=============+========================================================+
+|   CMS ID    |   Student identification number used by the university |
++-------------+--------------------------------------------------------+
+|   Desk      |   A school's lost and found counter, run by an admin   |
++-------------+--------------------------------------------------------+
+|   Verified  |   Confirmed present at the desk by an admin            |
++-------------+--------------------------------------------------------+
+|   Contested |   A desk item with two or more active claims           |
++-------------+--------------------------------------------------------+
+
+2.  Overall Description
+
+    1.  User needs and characteristics:
+
++---------------+-------------------------+-------------------------+
+| User          |   Characteristics       | Needs                   |
++===============+=========================+=========================+
+| Student       |   Aged about 17 to 25,  |   Report and find items |
+|               |   comfortable with web  |   quickly, get alerts,  |
+|               |   and mobile, uses the  |   claim items           |
+|               |   app occasionally      |                         |
++---------------+-------------------------+-------------------------+
+|   Desk admin  |   University staff for  | Fast registration and   |
+|               |   one school, uses the  | handover, clear         |
+|               |   system all day, may   | claimant information, a |
+|               |   be less technical     | reliable record         |
++---------------+-------------------------+-------------------------+
+|   Super admin |   Technical person who  |   Set up schools,       |
+|               |   maintains the system  |   desks, locations,     |
+|               |                         |   categories and admin  |
+|               |                         |   accounts              |
++---------------+-------------------------+-------------------------+
+
+2.  Assumptions and dependencies:
+
+    -   A student directory (CMS ID, name, school, card barcode value,
+        email) is available.
+
+    -   A barcode scanner or camera is available at each desk.
+
+    -   An email service is available to send notifications.
+
+Functional Requirements
+
+Accounts and access:
+
+-   FR1. Students sign up and log in with their university email,
+    matched to a CMS ID in the directory.
+
+-   FR2. Admin accounts are created by the super admin, and each admin
+    sees only their own school's records.
+
+Lost requests:
+
+-   FR3. A student can create a lost request with a category and one or
+    more areas (school plus location). Description, photo, date and
+    proof detail are optional.
+
+-   FR4. A student can edit, close or extend their requests. Requests
+    expire after 60 days unless extended.
+
+Found reports:
+
+-   FR5. Every found report requires at least one photo.
+
+-   FR6. A found report is either left in place (school and location) or
+    brought to desk (the desk's school and where it was originally
+    found).
+
+-   FR7. A student can pre-register a desk item. It stays pending until
+    the admin marks it Present or
+
+Not found at desk.
+
+  Browsing and claims:
+
+-   FR8. Students can browse found items by category, school, location
+    and date.
+
+-   FR9. Desk items shown to students exclude proof details and the
+    finder's identity. Items older than 30 days are hidden from
+    students.
+
+-   FR10. A student can claim a verified desk item with a short proof
+    line. Several students may claim the same item.
+
+-   FR11. Students can see the status of their claims. They are not
+    shown who else has claimed.
+
+Categorisation, matching and notifications:
+
+-   FR12. The system suggests a category from the uploaded photo, and
+    the user or admin can change it. Both suggested and final categories
+    are stored.
+
+-   FR13. When a found item's category matches a student's open lost
+    request and its location is inside one of that request's areas, the
+    student receives one email about that item.
+
+-   FR14. Students are emailed when their own drop-off is confirmed or
+    not located, and an in-app notification list mirrors the emails.
+
+Admin dashboard:
+
+-   FR15. The admin can register an item handed in at the desk: scan the
+    finder's card (or enter a staff member or visitor), take a photo,
+    record location, shelf and time. A tag ID is generated.
+
+-   FR16. The admin can see pending drop-offs and confirm or reject
+    them, including several at once.
+
+-   FR17. The admin can view found reports, lost requests and claims for
+    their school. Contested items are highlighted.
+
+-   FR18. The admin can record a handover by scanning or typing the
+    collector's CMS ID. The system shows an informational notice but
+    never blocks. The item becomes handed over and other claims close.
+
+-   FR19. Walk-in collectors with no online claim are recorded as "no
+    prior claim".
+
+-   FR20. The admin has a handover schedule: items awaiting collection
+    with their claimants, plus a log of completed handovers.
+
+-   FR21. The admin can search all records, including items older than
+    30 days, by tag ID, CMS ID, category or keyword.
+
+Records:
+
+-   FR22. Every action is stored permanently with the user, time and
+    before/after values: registrations, verifications, claims,
+    handovers, edits and corrections.
+
+-   FR23. Finder and collector CMS IDs are always recorded, and finder
+    identity is visible to admins only.
+
+4.  Non-Functional Requirements
+
+    1.  Performance:
+
+        -   Pages load in under 3 seconds on a typical campus
+            connection.
+
+        -   The system supports at least 200 concurrent users.
+
+    2.  Usability:
+
+        -   Admin tasks need minimal typing: card scanning fills in
+            details.
+
+        -   A handover takes about three steps; a student report takes
+            under a minute.
+
+        -   Student pages work well on mobile screens, including direct
+            camera capture.
+
+    3.  Security:
+
+        -   Role-based access: students, admins and super admins only
+            reach their own pages.
+
+        -   Passwords are stored securely, and data travels over
+            encrypted connections.
+
+        -   Personal data (CMS ID, email, finder identity) is visible
+            only to those who need it.
+
+        -   Audit records cannot be edited or deleted by regular users.
+
+        -   Uploads are checked for allowed image types and size.
+
+5.  Preliminary Sitemap / Page List
+
+Public:
+
+-   Home / About
+
+-   Login and Sign up
+
+Student portal:
+
+-   Dashboard (my requests, reports, claims)
+
+-   Report a lost item
+
+-   Report a found item (left in place or brought to desk)
+
+-   Browse found items (by category and school), and Item details with
+    Claim
+
+-   My lost requests, My found reports, My claims
+
+Admin dashboard:
+
+-   Overview and search
+
+-   Register an item
+
+-   Pending confirmation
+
+-   Found reports
+
+-   Lost requests
+
+-   Claim requests
+
+-   Handover schedule and handover log
+
+-   Records / audit history
+
+Super admin:
+
+-   Schools and desks
+
+-   Locations and categories
+
+-   Admin accounts
