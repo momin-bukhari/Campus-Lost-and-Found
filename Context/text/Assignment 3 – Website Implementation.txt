@@ -1,0 +1,180 @@
+Assignment 3 – Website Implementation
+
+
+
+
+  Assignment 3 – Website Implementation
+  Course: CS344 – Web Engineering
+
+  Group Assignment (continuation of Assignments 1 and 2)
+
+  CLO 1 – Apply core technologies to real-world problems.
+
+  CLO 5 – Perform effectively both individually and as a member of a team.
+
+
+  Objective
+  In Assignment 1 you proposed a website and specified it in an SRS. In Assignment 2 you
+  designed it through wireframes and a clickable prototype. In this assignment you will
+  build a working version of your website, turning your design into a functioning web
+  application. Deployment, architecture, security, and testing will be covered when you
+  present the project.
+
+
+  Assignment Description
+  Each group must complete the following tasks.
+
+
+  1. Review and Refine
+         Briefly restate your project concept and list any changes since Assignment 2.
+         From your SRS, select the functional requirements you will implement in this
+         assignment and justify the selection. Any requirement left out must be listed as
+         future work.
+
+
+  2. Front-End Implementation
+         Implement at least four pages from your sitemap, including the Home page.
+         Follow your Assignment 2 wireframes, colour palette, and typography. Note and
+         justify any deviations.
+         Use semantic HTML5, external CSS, and JavaScript. A front-end framework (e.g.,
+         React, Vue, Bootstrap, Tailwind) is permitted, but you must be able to explain how it
+         works.
+         The site must be responsive and usable on mobile, tablet, and desktop screen sizes.
+
+
+
+
+                                                                                            Page 1 of 4
+Assignment 3 – Website Implementation
+
+
+
+
+         Include consistent navigation across all pages and basic accessibility practices (alt
+         text, labels, sufficient colour contrast, keyboard navigation).
+
+
+  3. Dynamic Functionality (Server-Side)
+  Implement at least two dynamic features that use a server-side component and
+  persistent storage. Examples:
+
+         User registration and login with sessions or tokens
+         A form that stores submissions in a database (contact, booking, order, feedback)
+         Create, read, update, and delete (CRUD) operations on site content
+         Search, filtering, or sorting driven by database queries
+         An admin page for managing content or users
+
+  You may use any server-side stack (e.g., Node.js/Express, Flask, Django, PHP, ASP.NET)
+  and any database (e.g., MySQL, PostgreSQL, SQLite, MongoDB).
+
+
+  4. Version Control and Team Collaboration
+         Use a shared Git repository (e.g., GitHub or GitLab) from the start of the assignment.
+         Every member must have meaningful commits to the repository. Use branches or pull
+         requests where possible.
+         Include a contribution table in your report stating each member's responsibilities and
+         what they completed.
+
+
+  5. Report
+  Submit a report (4–6 pages, PDF) with the following sections.
+
+     1. Project recap and refinements: restate your concept from Assignments 1 and 2, list
+        the changes made since Assignment 2, and list the SRS functional requirements you
+         implemented with a one-line reason for each. Requirements left out go under future
+         work.
+     2. Technology stack: the front-end and back-end technologies, database, and any
+        libraries or frameworks used, with a short justification for each choice.
+     3. Front-end implementation: screenshots of every implemented page on desktop and
+        mobile screen sizes, and a note on any deviation from your Assignment 2 wireframes
+        and why.
+
+
+
+
+                                                                                            Page 2 of 4
+Assignment 3 – Website Implementation
+
+
+
+
+     4. Dynamic functionality: for each server-side feature, describe what it does, which SRS
+        requirement it meets, and how data moves from the browser to the server and
+         database. Include your database schema (tables and fields, or an ER diagram) and
+         screenshots showing each feature working.
+     5. Version control and collaboration: the repository link, how you used branches or pull
+        requests, and a screenshot of the commit history or contributors page.
+     6. Contribution table: one row per member, in the format below.
+     7. Challenges and lessons learned: the two or three main problems you faced and how
+        the group resolved them.
+
+  Contribution table format:
+
+
+     Member               Responsibilities       Pages and features completed
+
+     Member 1             e.g., front-end lead   e.g., Home and Contact pages, shared CSS
+
+     Member 2             e.g., back-end lead    e.g., login feature, database schema
+
+
+
+
+  Deliverables
+  Submit a single compressed folder containing:
+
+         PDF report (Task 5)
+         Complete source code (front end and back end)
+         A README file with setup and run instructions
+         Database scripts or sample data needed to run the project
+         Link to the shared Git repository (also included in the report)
+
+
+  Evaluation Criteria
+
+     Criteria                                    Marks    Description
+
+     Review and refine                           3        Clarity of project recap, justified selection of
+                                                          SRS requirements
+
+     Front-end implementation                    9        Fidelity to design, completeness,
+                                                          responsiveness, consistency, accessibility
+
+
+
+
+                                                                                                             Page 3 of 4
+Assignment 3 – Website Implementation
+
+
+
+
+     Criteria                           Marks     Description
+
+     Dynamic functionality              10        Working server-side features, database
+                                                  integration, correctness, code quality
+
+     Version control and                3         Commit history, fair participation, documented
+     collaboration                                contributions
+
+     Report                             5         Organisation, completeness of sections,
+                                                  screenshots, schema, contribution table
+
+     Total                              30
+
+
+
+
+  Submission Guidelines
+         Submit on LMS by the due date.
+         Late submissions will not be accepted.
+         Marks may be adjusted for individual members based on commit history, contribution
+         statements, and performance in the demonstration.
+         All code must be written by your group. Libraries and frameworks are allowed if cited.
+         Copied projects or unattributed code will be treated as plagiarism.
+
+
+
+
+                                                                                              Page 4 of 4
+

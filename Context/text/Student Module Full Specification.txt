@@ -1,0 +1,1187 @@
+Student Module: Full Specification
+
+
+
+
+Student Module: Full Specification
+Lost & Found Platform · Written to be handed to an AI builder · Companion to the Admin
+Module specification
+
+
+
+1. How to read this document
+       This document fully describes the Student module: every screen, field, rule, data
+       change and interaction. It also contains the shared foundation (Sections 3 to 6: data
+       model, statuses, global rules and shared services) that the Admin module
+       specification relies on. The Admin document refers back to these sections instead of
+       repeating them.
+       No technology stack is mandated. It assumes a relational database, a server-side
+       application exposing a REST-style API, a responsive web front end (mobile-first for
+       students), file storage for photos, an email service and a scheduler for background
+       jobs.
+       MUST means required, SHOULD means strongly recommended, MAY means optional.
+       Statuses are written in snake_case . Times are stored in UTC and displayed in the
+       university's local time zone.
+       Every student action that changes data also writes an AuditEvent (Section 6.5). It is
+       not repeated in every sub-section.
+
+
+2. Product summary
+A multi-school lost and found platform. Each school has a lost and found desk run by an
+admin. Students report lost items, report found items, browse found items by category,
+claim items held at a desk, and are emailed when a matching item is found in the areas
+they chose. The admin makes every handover decision in person. The software only
+informs and records; it never approves, denies or blocks a handover.
+
+Key concepts:
+
+       Two kinds of found report: in_place (left where found, no desk involved) and
+        at_desk (taken to a specific school's desk).
+       Reported versus verified: for desk items the finder only reports a drop-off. Only an
+       admin can verify the item as present. Only verified items can be claimed or handed
+       over.
+       Photo is mandatory on every found report, by anyone. The photo is what the system
+       uses to categorise the item automatically: nobody picks a category for a found item. If
+       the system is not confident enough, the item stays uncategorised and is listed under
+
+
+
+
+                                                                                       Page 1 of 23
+Student Module: Full Specification
+
+
+
+
+       General.
+       Area = a school plus an optional location inside it. Lost requests carry one or more
+       areas.
+       Contested = a desk item with two or more active claims. This is visible to admins only.
+
+
+3. Shared data model
+All tables have id (UUID), created_at and updated_at . Nothing is ever hard-deleted.
+Records are closed, withdrawn or hidden by status.
+
+
+3.1 Reference and directory data
+
+   Entity                            Fields                              Notes
+
+   School                            name, code (short, e.g. "SOC")      Seeded
+
+   Desk                              school_id, name                     One or more per school
+
+   Location                          school_id, name, is_active          Seeded list per school (library,
+                                                                         cafeteria, block A, parking...)
+
+   Category                          name, icon, sort_order, is_active   Seeded list (wallet, keys, id_card,
+                                                                         phone, earphones, laptop_tablet,
+                                                                         bag, bottle, clothing, stationery,
+                                                                         books, other...)
+
+   StudentDirectory                  cms_id (unique), full_name,         Read-only. Mock data now, real
+                                     school_id, email (unique),          university data later. Accessed
+                                     barcode_value (unique), status      only through the DirectoryService
+                                                                         (Section 6.1)
+
+
+
+3.2 Accounts
+
+   Entity               Fields
+
+   User                 email (unique), password_hash, role ( student /
+                         admin / super_admin ), cms_id (students, links to
+                        the directory), school_id (admins),
+                        email_verified_at, status ( active / restricted /
+                         disabled ), last_login_at
+
+   UserFlag             user_id, flagged_by_admin_id, reason, created_at,
+                        resolved_at
+
+
+
+
+                                                                                                        Page 2 of 23
+Student Module: Full Specification
+
+
+
+
+3.3 Lost requests
+
+   Entity                            Fields
+
+   LostRequest                       reference_no (e.g. LR-000123), user_id, cms_id,
+                                     category_id (chosen by the student), description
+                                     (nullable), proof_detail (nullable, private),
+                                     approx_lost_at (nullable), status, expires_at,
+                                     closed_at, close_reason, created_by_admin_id
+                                     (nullable, when filed at the desk on a student's
+                                     behalf)
+
+   LostRequestArea                   lost_request_id, school_id, location_id (null =
+                                     whole school), note (free text)
+
+
+ status values: open , closed_found (student found it), closed_handed_over ,
+ closed_not_needed , expired .
+
+
+3.4 Found items
+
+   Field                                                         Description
+
+   FoundItem                                                     One record per found object
+
+   reference_no                                                  e.g. FR-000456
+
+   item_type                                                     in_place or at_desk
+
+   tag_id                                                        Generated for desk items at verification or
+                                                                 registration (e.g. SOC-2611-0042 ). Unique
+
+   finder_type                                                   student , staff , visitor , unknown
+
+   finder_cms_id                                                 When the finder is a student
+
+   finder_name_ref                                               Free text for staff name/ID or visitor name
+
+
+
+
+                                                                                                         Page 3 of 23
+Student Module: Full Specification
+
+
+
+
+   Field                                        Description
+
+   category_id, predicted_category_id,          category_id is the category assigned
+   predicted_confidence                         automatically by the classifier, or empty
+                                                when the item is uncategorised (it then
+                                                shows under General).
+                                                predicted_category_id and
+                                                predicted_confidence always keep the
+                                                classifier's top guess, even below the
+                                                threshold. Also stored: classification_status
+                                                (classified / below_threshold /
+                                                pending_retry) and category_source (auto /
+                                                admin_corrected)
+
+   description                                  Optional free text
+
+   found_school_id, found_location_id,          Where it was found / left. Required for both
+   found_location_note                          types
+
+   found_at                                     When it was found (defaults to report time)
+
+   desk_id, desk_school_id                      Desk-type only: the desk it was brought to
+
+   handover_mode                                Desk-type student reports only:
+                                                hand_to_admin or left_unattended
+
+   source                                       student_report or admin_direct
+
+   status                                       See Section 4
+
+   reported_at                                  When the finder says it reached the desk (or
+                                                was reported)
+
+   verified_at, verified_by_admin_id,           present or absent ; set by an admin
+   verification_result
+
+   shelf_location                               Where the admin stored it
+
+   visible_from, visible_until                  Student visibility window (Rule R6)
+
+   linked_item_id                               Links an in_place record to the at_desk
+                                                record created when it was later brought in
+
+   created_by_user_id, created_by_role          Who created the record
+
+
+Other found-item tables:
+
+       ItemPhoto: owner_type ( found_item / lost_request ), owner_id, file_ref,
+       thumbnail_ref, uploaded_by_user_id, sort_order.
+
+
+
+
+                                                                                        Page 4 of 23
+Student Module: Full Specification
+
+
+
+
+       InPlaceStatusUpdate: found_item_id, user_id, reported_status ( still_there /
+        gone ), created_at.
+
+
+3.5 Claims and handovers
+
+   Entity                Fields
+
+   Claim                 found_item_id, claimant_user_id, claimant_cms_id,
+                         proof_text, status, closed_at, closed_reason
+
+   Handover              found_item_id, taker_type ( student / visitor ),
+                         taker_cms_id (nullable), taker_name_manual
+                         (visitor), admin_user_id, handed_at,
+                         notice_snapshot (what the admin was told:
+                         had_claim, other_claim_count), note, reversed_at,
+                         reversed_by, reverse_reason
+
+
+ Claim.status : active , withdrawn , fulfilled (item handed to this claimant),
+ closed_handed_to_other , closed_item_unavailable .
+
+
+3.6 Notifications, audit, feedback
+
+   Entity                            Fields
+
+   Notification                      user_id, type, found_item_id (nullable),
+                                     lost_request_ids (list), title, body, deep_link,
+                                     email_status ( queued / sent / failed /
+                                      skipped ), email_sent_at, read_at. Unique on
+                                     (user_id, found_item_id, type) for type match ,
+                                     which enforces one email per item per student
+
+   MatchFeedback                     user_id, found_item_id, lost_request_id, verdict
+                                     ( not_mine )
+
+   AuditEvent                        actor_user_id, actor_role, action, entity_type,
+                                     entity_id, before (JSON), after (JSON), note,
+                                     created_at. Append-only
+
+   AdminNote                         found_item_id or lost_request_id, admin_user_id,
+                                     text. Admin only
+
+
+
+
+4. Statuses and transitions
+In-place items ( item_type = in_place )
+
+
+                                                                                        Page 5 of 23
+Student Module: Full Specification
+
+
+
+
+ reported_in_place → still_there ↔ gone (set by student updates) →
+ moved_to_desk (set when an admin registers it at a desk and links it).
+
+       When 2 or more different students report gone after the last still_there (or one
+       admin does), the item is displayed as "probably gone". This is a display label, not a
+       stored status.
+       In-place items can never be claimed or handed over.
+
+Desk items ( item_type = at_desk )
+
+       Student pre-registration: pending_dropoff → admin marks Present →
+        held_at_desk , or Absent → not_found_at_desk .
+       Admin direct registration starts at held_at_desk (verified immediately).
+        held_at_desk → handed_over (admin records handover) or → not_found_at_desk
+       (shelf audit or admin finding it missing).
+        not_found_at_desk → held_at_desk (if it reappears). The earlier result stays in the
+       audit log.
+        handed_over → held_at_desk only through an admin reversal (logged with a
+       reason).
+       A pending report can be withdrawn by its creator before verification.
+
+Lost requests: open → closed_found / closed_not_needed / closed_handed_over /
+ expired . An expired request can be reopened by the student.
+
+
+
+5. Global business rules
+       R1. Photo mandatory. A found report (student or admin) cannot be saved without at
+       least one photo. Lost requests may omit photos.
+       R2. Two found types only. in_place requires school and location. at_desk requires
+       the desk and the original found location.
+       R3. Verify before claim. Only held_at_desk items accept claims or handovers.
+       Pending items are visible to students labelled "Reported at desk, awaiting
+       confirmation" with the Claim button disabled.
+       R4. Claims on desk items only. Never on in-place items.
+       R5. App informs, admin decides. Nothing blocks a handover. Contested items and "no
+       prior claim" produce notices only.
+       R6. Student visibility window. An item is visible to students from visible_from until
+        visible_until , which is 30 days after verification (desk items) or after the report
+       date (in-place items). Pending desk items use reported_at until verified, and then
+
+
+
+
+                                                                                          Page 6 of 23
+Student Module: Full Specification
+
+
+
+
+       the window restarts from verified_at . Past visible_until , the item disappears
+       from all student lists, search and deep links, and online claiming is disabled. Admins
+       can still find it and hand it over. The 30 days is a configurable setting.
+       R7. Hidden always: items with status handed_over , not_found_at_desk ,
+        withdrawn , gone or moved_to_desk are not shown in student browse. (For
+        moved_to_desk , the linked desk item is shown instead. The original finder still sees
+       their own report with the outcome.)
+       R8. Lost request lifetime. 60 days from creation or last extension. A reminder is sent 5
+       days before. The student can extend with one click and can reopen after expiry.
+       R9. One email per matching item per student. No digest, no cap. If one item matches
+       several of the student's requests, one email lists them all. Later status changes of the
+       item (confirmed, not found) never trigger another match email. The item page shows
+       live status.
+       R10. Notification match rule. See Section 6.3.
+       R11. School scoping. Admins only see data belonging to their school (defined in the
+       Admin spec). Students browse all schools.
+       R12. Privacy. Students never see: finder identity, other claimants, other students'
+       proof details or lost requests, admin notes, or audit data. Item pages for students
+       show photo, category, location, school, dates and status only.
+       R13. Neutral wording. Never use "stolen", "missing from desk" or blame language. Use
+       "not found at desk".
+       R14. No proxy collection. The system has no "collected on behalf of" feature.
+       R15. Nothing deleted. Corrections create new audit events.
+       R16. Abuse limits (configurable defaults). Max 10 open lost requests per student, 20
+       found reports per day, 5 active claims at once. A restricted user can browse but
+       cannot submit.
+       R17. Automatic categorisation. Found items are categorised only by the
+       ClassifierService, from their photos. No found-report or desk-intake form has a
+       category field. This is different for lost requests, where the student chooses the
+       category (it drives matching and emails).
+       R18. Uncategorised items (General). If the classifier's best confidence is below the
+       threshold, the item gets no category and is listed in the General (uncategorised)
+       section of Browse, for students and admins alike. Uncategorised items do not trigger
+       category-based match emails. They remain visible in General, in the Also check
+       uncategorised items link on lost requests, and in admin lists. When a category is
+       assigned later (retry or admin correction), matching runs normally.
+
+
+
+
+                                                                                           Page 7 of 23
+Student Module: Full Specification
+
+
+
+
+6. Shared services (components)
+
+6.1 DirectoryService
+A single interface in front of the StudentDirectory so the data source can change (mock
+table now, university API or import later) without touching other code.
+
+Operations: getByEmail(email) , getByCmsId(cms_id) , getByBarcode(value) ,
+ search(name_or_cms_prefix) .
+
+Sign-up, card scanning and name lookups all go through it. When no match is found it
+returns "not found", which every caller handles.
+
+
+6.2 ClassifierService (object-detection categorisation)
+Automatically assigns a category to every found item from its photos. Nobody picks a
+category for a found item, neither the student nor the admin at intake. Input: the item's
+photos. Output: for each photo, a ranked list of categories with confidences. It uses a
+zero-shot image classifier over the Category list (the category names are the labels), so
+new categories need no retraining.
+
+       When it runs: on the server right after a found report is saved (student report or
+       admin registration). With several photos, every photo is classified and the single
+       highest-confidence result is used.
+       Threshold (default 0.55, configurable): if the best confidence is at or above it,
+        category_id is set and category_source = auto . Otherwise the item stays
+       uncategorised ( category_id empty, classification_status = below_threshold )
+       and is listed under General.
+       Always stored: predicted_category_id and predicted_confidence (the top
+       guess), even below the threshold, so accuracy can be measured.
+       Failure or slowness (more than about 10 seconds): the item is saved immediately as
+       uncategorised with classification_status = pending_retry . The scheduler
+       retries. Saving a report is never blocked by the classifier. Once a category is assigned
+       the item leaves General and matching runs (6.3).
+       Re-runs when photos are added or replaced.
+       Admin correction: an admin can set or change the category of any item in their scope
+       ( category_source = admin_corrected , logged). Students cannot. This fixes wrong
+       categories and categorises items stuck in General.
+       It also produces an image embedding used for similarity ranking (6.3).
+       It applies to found items only. A lost request's category is chosen by the student, and
+       its optional photo is used only for similarity.
+
+
+
+
+                                                                                           Page 8 of 23
+Student Module: Full Specification
+
+
+
+
+6.3 MatchService
+Notification rule (hard rule). When a found item becomes visible, or a lost request is
+created or edited, a match exists if all are true:
+
+   1. Lost request is open and not expired.
+   2. found.category_id == request.category_id (the item's automatically assigned
+       category; uncategorised items never match by category, see R18).
+   3. The item's location falls inside one of the request's areas. The item's location is
+        found_location for both types (for desk items this is the original found location). An
+       area with location_id = null covers the whole school.
+   4. The finder is not the same user as the requester.
+   5. The student has not already got a match notification for this item.
+   6. The requester is not disabled .
+
+Triggers:
+
+       A found item is created (student report, in-place or at_desk). Pending desk items do
+       trigger, labelled "awaiting confirmation".
+       An admin registers a desk item directly.
+       An item's category is assigned (classification finished or retried) or an admin changes
+       its category or location (re-run; skips students who already have a match notification
+       for it).
+       A lost request is created or its areas or category change (checks existing visible
+       items).
+
+Ranking score (soft, for ordering and labels only). Category match is required. Add
+points for: exact location match (+30) or school-only match (+15); found after the
+approximate lost time and within 7 days (+20); description text similarity (up to +20);
+image similarity if the request has a photo (up to +20); subtract points if the student
+marked "not mine" on a similar item. 70 or more = "Strong match"; otherwise "Same
+category". The UI always shows human-readable reasons (e.g. "Same category, found in
+the Library, 2 hours after you lost it").
+
+
+6.4 NotificationService and EmailService
+       Creates the Notification row and queues the email in one transaction. The unique
+       constraint in 3.6 prevents duplicates even if the trigger runs twice.
+       Emails go to the university email on the account. Failed sends are retried (e.g. 3 times
+       with backoff). After that email_status = failed , and the in-app notification still
+       exists.
+
+
+
+
+                                                                                            Page 9 of 23
+Student Module: Full Specification
+
+
+
+
+       If the student created the request after seeing the item on screen (6.3 trigger 4), the
+       notification is created for the in-app list with email_status = skipped because the
+       student already saw it.
+
+
+6.5 AuditService
+Every create, edit, status change, verification, claim, handover, reversal, notification and
+login-sensitive action writes one AuditEvent with actor, entity, before and after values
+and the timestamp. Edits and corrections are new events. The log has no update or delete
+operation.
+
+
+6.6 FileStorage
+Accepts JPEG, PNG, WebP and HEIC (converted). Max 8 MB per photo, max 5 photos per
+report. Resizes to a maximum of 1600 px, creates a 400 px thumbnail, and strips GPS and
+other EXIF data. Files are served through access-checked URLs.
+
+
+6.7 Scheduler (background jobs)
+       Hourly: hide items whose visible_until has passed (computed on read as well, so
+       correctness never depends on the job).
+       Daily: send "request expiring" reminders; set expired on lapsed lost requests.
+       Every few minutes: retry failed emails, and re-run classification for any item still
+       marked pending_retry (Section 6.2).
+       Daily: flag long-pending drop-offs for the admin (pending longer than 48 hours).
+
+
+7. Student module: layout and navigation
+       Mobile-first responsive web app. On desktop the same pages use a top navigation
+       bar.
+       Navigation: Home · Browse · a prominent + Report button (opens a choice: I lost
+       something / I found something) · My Activity · Notifications (bell with unread count) ·
+       Profile menu.
+       Global UI patterns: loading skeletons; friendly empty states with a call-to-action;
+       inline field validation with plain messages; toast confirmations after every save; forms
+       keep what the user typed if a submit fails; direct camera capture on photo inputs;
+       accessible labels, contrast and keyboard use; all times shown in local time.
+       The student's own school is the default for every school field. It can always be
+       changed.
+
+
+
+
+                                                                                          Page 10 of 23
+Student Module: Full Specification
+
+
+
+
+8. Account and access
+
+8.1 Sign up
+Screen: university email, password, confirm password, Sign up button, link to Log in.
+
+Behaviour:
+
+   1. Call DirectoryService.getByEmail .
+   2. Not in the directory: show We couldn't find this email in the university records. Please
+       contact your school's lost and found desk. No account is created.
+   3. Already registered: show An account already exists. Log in instead.
+   4. Otherwise: create a User (role student , cms_id from the directory, status active ,
+       email unverified) and send a verification email (link valid 24 hours). Show Check your
+       inbox to verify your email. with a Resend link.
+   5. After verification the student lands on Home. Name, CMS ID and school are filled from
+       the directory and are read-only.
+
+
+8.2 Log in, reset and session
+       Login: email and password. Five failed attempts lock the account for 15 minutes.
+       Unverified accounts are offered Resend verification. A restricted account may log
+       in but sees a banner and cannot submit anything. A disabled account cannot log in.
+       Forgot password: email a reset link (valid 1 hour).
+       Session expires after 8 hours of inactivity. A Remember me option is allowed.
+       Profile screen: read-only name, CMS ID, school and email; change password; log out.
+       The email cannot be edited because it is the key into the directory. At each login the
+       school and name are refreshed from the directory.
+
+
+
+9. Home dashboard
+Widgets, top to bottom:
+
+   1. Quick actions: Report lost, Report found, Browse.
+   2. My open lost requests: up to 3, with days until expiry and the number of possible
+       matches.
+   3. Recent notifications: the latest unread ones.
+   4. My found reports needing attention: for example drop-offs the desk could not locate.
+   5. Latest found items: the 8 newest visible items at the student's school, as a horizontal
+       scroll.
+
+Each widget has a clear empty state (e.g. You have no open requests. Lost something?).
+
+
+                                                                                        Page 11 of 23
+Student Module: Full Specification
+
+
+
+
+10. Lost requests
+
+10.1 Create a lost request
+
+   Field                             Required        Rules
+
+   Photo                             No              Up to 3 photos, camera or gallery. Used only for
+                                                     visual similarity when ranking matches. It does
+                                                     not set the category
+
+   Category                          Yes             Chosen by the student from the icon picker. A
+                                                     lost request always needs a category because
+                                                     matching and emails depend on it
+
+   Areas                             Yes (at least   Each area = school (dropdown) + locations (multi-
+                                     1)              select list) or Whole school. Added as chips with
+                                                     a remove button and + Add another area.
+                                                     Previous areas appear as one-tap suggestions.
+                                                     Optional free-text note per area (e.g. 2nd floor,
+                                                     near printers)
+
+   Description                       No              Up to 500 characters (colour, brand, size, marks)
+
+   Approximate time                  No              Defaults to today. Cannot be in the future
+   lost
+
+   Proof detail                      No              Up to 300 characters. Labelled Private: only the
+                                                     desk admin can see this
+
+
+On submit:
+
+   1. Validate fields. Check the open-request limit (R16). If an open request with the same
+       category and an overlapping area exists, show a gentle You already have a similar
+       request. Continue anyway? This is a warning, never a block.
+   2. Create LostRequest (status open , expires_at = now + 60 days), its
+        LostRequestArea rows, photos and an AuditEvent.
+   3. Run MatchService trigger 4 against all currently visible found items.
+   4. Confirmation screen: reference number, the chosen areas, the text We'll email you at
+       your university address if something matching is found in these areas, and a Possible
+       matches already found list if any (strong matches first), plus a link Also check
+       uncategorised items in these areas that opens the General section filtered to the
+       request's areas. Each match shows its reasons and has View and This is mine buttons.
+
+
+
+
+                                                                                                  Page 12 of 23
+Student Module: Full Specification
+
+
+
+
+10.2 My lost requests (list)
+Tabs: Open and Closed. Each card shows category icon, area chips, status badge, created
+date, expires in N days, and a match count badge.
+
+
+10.3 Lost request detail and actions
+       Shows all fields, the matches section and the request's history.
+       Edit: every field while open. Changing category or areas re-runs matching. Students
+       who already got an email for an item do not get another (R9).
+       Add or remove areas: at any time (needs at least one area to remain).
+       Close: reasons I found it ( closed_found ) or No longer needed ( closed_not_needed ).
+       Notifications for this request stop immediately.
+       Extend: adds 60 days from now. Offered in the reminder email and on the card.
+       Reopen: available for expired and closed_not_needed requests. Sets open and a
+       new 60-day expiry.
+       Matches section: items that matched, with reasons and a label (Strong match / Same
+       category). Buttons: This is mine (if the item is held at a desk, opens the claim sheet; if
+       the item is left in place, shows Go to {location}) and Not mine (stores MatchFeedback ,
+       hides the item from this list and lowers similar ranks).
+       If a handover is recorded to this student for an item in this request's category, the
+       request is offered for closing ( closed_handed_over ). If the student does nothing it
+       stays open until they close it.
+
+
+
+11. Found reports
+
+11.1 Report a found item (guided steps)
+   1. Photo (mandatory). Camera first, up to 5 photos, minimum 1. The system uses the
+       photos to categorise the item automatically after the report is saved. Without a photo
+       the Next button stays disabled.
+   2. Category. Not asked. There is no category step for found reports: the system assigns
+       the category from the photos after submit (Section 6.2).
+   3. What did you do with it? Two large cards:
+               I left it where I found it ( in_place )
+               I brought it to a desk ( at_desk )
+   4. Details, depending on the choice:
+
+
+
+
+                                                                                          Page 13 of 23
+Student Module: Full Specification
+
+
+
+
+                               Left in place                       Brought to a desk
+
+   School                      Required (where it was left)        Required: the desk's school (and desk,
+                                                                   if the school has several)
+
+   Location                    Required (from the school's list)   Required: where you originally found it
+                               + optional note                     (school, location, optional note)
+
+   Found time                  Default now, editable, not in the   Same
+                               future
+
+   Hand-in                     n/a                                 Required: I'll hand it to the admin
+   method                                                          ( hand_to_admin ) or I already left it at
+                                                                   the desk and the admin isn't there
+                                                                   ( left_unattended )
+
+
+   5. Optional description (up to 500 characters), then Review and submit.
+
+On submit:
+
+   1. Validate everything (R1, R2). Check the daily limit (R16).
+   2. Create FoundItem : finder_type = student , finder_cms_id = the student, source
+       = student_report . Status is reported_in_place for in-place, pending_dropoff for
+       desk. reported_at = now (for left_unattended this is the recorded time the item
+       was left). Store the photos, then run automatic classification (Section 6.2): save the
+       category if confidence is at or above the threshold, otherwise leave the item
+       uncategorised (listed under General).
+   3. Write the AuditEvent. Run MatchService trigger 1 (pending desk items do trigger
+       matches, labelled "awaiting confirmation").
+   4. Desk items instantly appear in the Pending confirmation queue of the chosen desk's
+       school (see the Admin spec).
+
+Confirmation screen (always shows the reference number):
+
+       Left in place: "Thanks! Other students can now see where it is. You can update its
+       status any time."
+       Hand to admin: "Show reference FR-xxxxx to the desk admin when you hand it over."
+       Left unattended: "We recorded that you left it at {time}. The desk will confirm when
+       the admin returns, and we'll email you the result."
+
+Category result. The confirmation screen also tells the student what the system decided,
+for example Categorised as: Wallet, or We couldn't tell what this is, so it will be listed under
+General. The student cannot change it. If it looks wrong they can tell the desk, and an
+admin can correct it (logged).
+
+
+
+                                                                                                       Page 14 of 23
+Student Module: Full Specification
+
+
+
+
+11.2 My found reports
+List with thumbnail, category, type badge and a plain-language status:
+
+
+   Status                                     Message to the finder
+
+    pending_dropoff                           Waiting for the desk to confirm
+
+    held_at_desk                              Confirmed at {desk} on {date}
+
+    not_found_at_desk                         We couldn't locate it at the desk when it was
+                                              checked. Please contact the desk
+
+    handed_over                               Returned to its owner. Thank you! (the owner is
+                                              never named)
+
+    reported_in_place / still_there           Left at {location}. Last confirmed {time ago}
+
+    gone                                      Reported gone
+
+    moved_to_desk                             Moved to the {school} desk
+
+
+Actions: Withdraw (only while pending_dropoff or in place; logged, never deleted); Edit
+the description (only before verification; afterwards the admin owns the record); update
+an in-place report as still there / gone.
+
+Emails to the finder: one when the drop-off is confirmed, and one when it was not found
+at the desk (neutral wording, with a link).
+
+
+
+12. Browse and item pages
+
+12.1 Browse screen
+       Category grid first: icon, name and count of visible items, including a General
+       (uncategorised) tile for items the system could not categorise confidently. Tapping a
+       category opens its list. This is how students avoid scrolling through everything.
+       Search bar (keywords across category, description and location) and filters: school
+       (default: student's school, with an All schools toggle), location, date (24 hours / 7 days
+       / 30 days), type (At a desk / Left in place / all).
+       Sorting: newest first. Infinite scroll, 20 per page.
+       Item card: photo thumbnail, category, school and location, found date, and a badge: At
+       desk (green), Awaiting desk confirmation (amber), Left in place (blue), Probably
+       gone (grey).
+       Only items inside the visibility window (R6, R7) appear.
+
+
+
+
+                                                                                                Page 15 of 23
+Student Module: Full Specification
+
+
+
+
+       Empty state: Nothing here yet. Try another school or date, or file a lost request. with a
+       button.
+
+
+12.2 Item detail
+       Photo carousel, category, type badge, school and location (original found location for
+       desk items), found date, current status. Not shown to students: shelf, tag ID, finder
+       identity, claim counts, other claimants, admin notes.
+       Left in place: This item is not at a desk. Go to {location}. Two one-tap buttons: Still
+       there / It's gone. A student can update an item once per hour. The latest update and
+       its time are shown.
+       Held at desk: Visit the {school} lost and found desk with your university card. A Claim
+       button, or if the student already has an active claim, Your claim is active with
+       Withdraw.
+       Pending desk item: the label Reported at desk, awaiting confirmation; Claim disabled
+       with the reason (R3).
+       Not visible any more (R6, R7): a direct link shows This item is no longer listed. If it's
+       yours, ask at the {school} desk.
+       Where else it appears: the student's own match lists and notifications link here.
+
+
+13. Claims (student side)
+
+13.1 Claim sheet
+Shows the item summary and one required field: Proof (10 to 300 characters) with the
+prompt Describe something only the owner would know (e.g. lock-screen wallpaper,
+sticker, contents).
+
+On submit:
+
+   1. Check the item is held_at_desk and visible; the student has no active claim on it; the
+       5-active-claims limit (R16).
+   2. Create Claim (status active ) and an AuditEvent. The item's contested flag is
+       recomputed (2 or more active claims). Nothing about other claimants is ever shown
+       to the student.
+   3. The claim immediately appears in the admin's Claim requests and Handover schedule
+       (Admin spec).
+   4. Success message: Claim sent. Visit the {school} desk with your card. The admin will
+       check and hand over in person.
+
+A claim never reserves or blocks the item. The admin decides at the desk.
+
+
+
+                                                                                            Page 16 of 23
+Student Module: Full Specification
+
+
+
+
+13.2 My claims
+List of the student's claims with item thumbnail and badge:
+
+       Active
+       Withdrawn
+       Handed to you ( fulfilled )
+       No longer available ( closed_handed_to_other or closed_item_unavailable ). This
+       neutral wording is used even when the item went to someone else.
+
+Withdraw asks for confirmation and sets withdrawn . If an item's student listing expires
+(R6) while the claim is active, the claim stays visible with the note Listing ended. Please
+ask at the desk.
+
+
+14. Notifications (student side)
+
+14.1 In-app notification list
+       Bell icon in the header with an unread count. List is newest first. Tapping an entry
+       marks it read and opens its deep link. Mark all read is available.
+       Every email below also creates an in-app entry. Entries for items that are no longer
+       visible open a no longer available page instead of failing.
+
+
+14.2 Notification types
+
+   Type                              Trigger                  Email?         Text (neutral wording)
+
+    match                            Item matches an open     Yes, one per   Possible match for your
+                                     lost request (Section    item per       lost {category}
+                                     6.3)                     student
+
+    dropoff_confirmed                Admin verifies the       Yes            The desk confirmed
+                                     student's pending item                  your found {category}
+                                     as present
+
+    dropoff_not_found                Admin marks the          Yes            We couldn't locate your
+                                     student's pending item                  {category} at the desk.
+                                     not found at desk                       Please contact the desk
+
+    claim_fulfilled                  Admin hands the item     In-app only    Your item was handed
+                                     to this student                         over to you
+
+
+
+
+                                                                                              Page 17 of 23
+Student Module: Full Specification
+
+
+
+
+   Type                              Trigger                Email?        Text (neutral wording)
+
+    claim_closed                     Item handed over to    In-app only   This item is no longer
+                                     someone else, or no                  available at the desk
+                                     longer available
+
+    request_expiring                 5 days before a lost   Yes           Your lost request
+                                     request expires                      expires soon. Extend it
+
+    request_expired                  Request expired        In-app only   Your lost request
+                                                                          expired. Reopen it any
+                                                                          time
+
+
+
+14.3 The match email
+       Subject: Possible match for your lost {category}
+       Body: thumbnail, category, school and location, the line At the {school} desk or Left at
+       {location}, and the line Awaiting desk confirmation for pending items. Lists which of
+       the student's requests it matched. One View item button (deep link). Footer: Manage
+       your request link.
+       It is sent once. If the item is later confirmed or marked not found, no new email is sent.
+       The item page shows the live status.
+       If the email service fails, retries run, then the in-app entry remains (Section 6.4).
+
+There are no student notification settings in this version. A student stops emails for a
+request by closing it.
+
+
+15. My Activity
+One screen with tabs: Lost requests, Found reports, Claims. Each is the list described in
+Sections 10.2, 11.2 and 13.2, with search by reference number and a date filter.
+
+
+
+
+                                                                                            Page 18 of 23
+Student Module: Full Specification
+
+
+
+
+16. Interactions between the Student module, the Admin module
+and the system
+
+16.1 Student actions and what happens elsewhere
+
+   Student action                    System effect (database and           What the admin sees
+                                     services)
+
+   Creates a lost request            LostRequest + areas + photos;         Lost requests list for each
+                                     classifier; match run; audit          school covered by its areas;
+                                                                           suggested matches
+
+   Files a found report,             FoundItem ( in_place ); match         Found reports list for the
+   left in place                     run; audit                            school where it was left
+
+   Files a found report,             FoundItem ( at_desk ,                 Pending confirmation
+   brought to desk                   pending_dropoff ); match run;         queue of the chosen desk's
+                                     audit                                 school, plus the found
+                                                                           reports list
+
+   Withdraws a pending               Status withdrawn ; audit              Item leaves the pending
+   report                                                                  queue, and the history
+                                                                           shows it
+
+   Marks an in-place item            InPlaceStatusUpdate ; label           Update history on the item
+   still there or gone               recomputed
+
+   Claims a desk item                Claim ( active ); contested flag      Claim requests (grouped by
+                                     recomputed                            item), Handover schedule,
+                                                                           contested badge
+
+   Withdraws a claim                 Claim withdrawn ; contested flag      Claim shown as withdrawn
+                                     recomputed
+
+   Closes or extends a               Request status or expiry changes;     Request disappears from or
+   lost request                      audit                                 stays in the admin's open list
+
+
+
+16.2 Admin actions and what the student sees
+
+   Admin action                                         Student-visible result
+
+   Registers a desk item directly                       Item appears in Browse as At desk; matching
+                                                        students get a match email
+
+   Marks a pending drop-off Present                     Item becomes At desk, claimable; the finder is
+                                                        emailed
+
+
+
+                                                                                                  Page 19 of 23
+Student Module: Full Specification
+
+
+
+
+   Admin action                                 Student-visible result
+
+   Marks a pending drop-off Not found at        Item leaves Browse; the finder is emailed
+   desk                                         neutrally
+
+   Records a handover                           Item leaves Browse; the collector's claim
+                                                becomes Handed to you; other claims become
+                                                No longer available
+
+   Reverses a handover                          Item returns to Browse (if inside its visibility
+                                                window)
+
+   Moves an in-place item to a desk             The in-place item leaves Browse; the desk item
+                                                appears; the finder's report shows Moved to
+                                                desk
+
+   Changes an item's category                   Browse lists update; matching re-runs without
+                                                repeating emails
+
+   Files a lost request on a student's behalf   Request appears in that student's My lost
+                                                requests
+
+
+
+16.3 System jobs and their student-facing effects
+Visibility window expiry (items disappear after 30 days), lost request expiry and
+reminders, and email retries (Section 6.7).
+
+
+17. Student-side API outline
+REST-style, JSON, authenticated by session or token. Every endpoint enforces the
+permissions in Section 18. The builder may choose different paths.
+
+
+   Method and path                                     Purpose
+
+    POST /auth/signup , /auth/login ,                  Account lifecycle (Section 8)
+    /auth/logout , /auth/verify , /auth/forgot ,
+    /auth/reset
+
+    GET /me                                            Profile from the directory
+
+    GET /categories , GET /schools , GET               Reference data for dropdowns
+   /schools/{id}/locations , GET
+   /schools/{id}/desks
+
+    POST /uploads                                      Upload a photo and return a file
+                                                       reference and thumbnail
+
+
+
+
+                                                                                             Page 20 of 23
+Student Module: Full Specification
+
+
+
+
+   Method and path                                        Purpose
+
+    POST /classify                                        Internal only. Classification runs on the
+                                                          server automatically when a found
+                                                          report is saved. No student screen calls
+                                                          it
+
+    POST /lost-requests , GET /lost-requests              Create, list, view, edit
+   (mine), GET /lost-requests/{id} , PATCH
+   /lost-requests/{id}
+
+    POST /lost-requests/{id}/close , /extend ,            Lifecycle actions
+    /reopen
+
+    GET /lost-requests/{id}/matches , POST                Match list and feedback
+   /lost-requests/{id}/matches/{itemId}/not-
+   mine
+
+    POST /found-items , GET /found-items/mine ,           Found reports
+    PATCH /found-items/{id} , POST /found-
+   items/{id}/withdraw
+
+    GET /items (filters: category, school, location,      Browse, returns only visible items in the
+   date, type, text, page)                                limited student view. The category filter
+                                                          accepts a category or the value
+                                                          uncategorised (the General section)
+
+    GET /items/{id}                                       Student item detail (limited fields, Rule
+                                                          R12)
+
+    POST /items/{id}/in-place-status                      Body still_there or gone . Limit once
+                                                          per hour per user
+
+    POST /items/{id}/claims , GET                         Claims
+   /claims/mine , POST /claims/{id}/withdraw
+
+    GET /notifications , POST                             Notification list
+   /notifications/{id}/read , POST
+   /notifications/read-all
+
+
+
+
+18. Permissions for the Student role
+
+   Data                                                Student access
+
+   Own lost requests, found reports, claims,           Create, read, and edit within the rules above
+   notifications
+
+
+
+
+                                                                                              Page 21 of 23
+Student Module: Full Specification
+
+
+
+
+   Data                                              Student access
+
+   Other students' lost requests, proof details,     None
+   claims
+
+   Found items, all schools                          Read, limited view, only inside the visibility
+                                                     window
+
+   Finder identity, taker identity, shelf, tag ID,   None
+   admin notes, audit log
+
+   Anything in the Admin module                      None
+
+
+
+
+19. Validation, errors and edge cases
+       Photo problems: unsupported type, file too large or upload failure show a clear
+       message with Retake and Choose another. A found report is never saved without a
+       photo.
+       Classifier fails or is slow: the item is saved immediately as uncategorised
+       (pending_retry), a background job retries, and once a category is assigned the item
+       leaves General and matching runs. Nothing blocks.
+       No connection while submitting: keep the form contents on screen and offer Retry.
+       Never create duplicates (each submit carries a one-time key so a repeated send is
+       ignored).
+       Double claims by one student: the second attempt shows You already have an active
+       claim on this item.
+       Item changed while the student was looking: if it was handed over or hidden before
+       they claim, show This item is no longer available instead of an error page.
+       Student mistakenly files a found item at the wrong desk: can withdraw while
+       pending. After verification they tell the admin, who edits the record (logged).
+       Finder and requester are the same account: no match notification is sent to the
+       finder for their own item.
+       Student not found in the directory later (data changed): existing records remain; the
+       account is flagged for an admin to review.
+       Time zones and clocks: all comparisons use server UTC time.
+       Restricted account: read-only access with a banner Your account is restricted. Please
+       contact the desk.
+       Duplicate found reports of the same object by two students: both are kept. The
+       admin can merge them (Admin spec). Neither student is told about the other.
+
+
+
+
+                                                                                              Page 22 of 23
+Student Module: Full Specification
+
+
+
+
+       Permissions failures: a student opening another student's request or an item they
+       may not see receives a not-found page, never revealing that it exists.
+       Category looks wrong or item is in General: students cannot change categories. They
+       can tell the desk, and an admin can correct it (logged). Admins can also browse and
+       filter by category, including General.
+
+
+20. Student module acceptance checklist
+   1. A student can sign up only with an email present in the directory, verify it, and log in.
+   2. A lost request can be created with only a category and one area, supports multiple
+       areas, and shows existing matches immediately.
+   3. A found report cannot be saved without a photo. Both types (in place, at desk) work,
+       and desk reports require the original found location.
+   4. A pending desk report appears in the right desk's queue and is visible to students as
+       awaiting confirmation but cannot be claimed.
+   5. Browse works category-first with school, location, date and type filters and shows
+       only visible items. Items older than 30 days disappear.
+   6. A student can claim a held desk item once, see the status, and withdraw. Students
+       never see other claimants.
+   7. Exactly one email is sent per matching item per student, to the university email, with a
+       working deep link.
+   8. Drop-off outcome emails (confirmed, not found) are sent to the finder in neutral
+       wording.
+   9. Lost requests expire after 60 days with a reminder, and can be extended, closed and
+       reopened.
+10. Every action above is recorded in the audit log, and no record is ever deleted.
+11. Automatic categorisation: no found-report form asks for a category. Every found item
+       is categorised from its photos. If confidence is below the threshold the item is
+       uncategorised and appears under General, which students can browse.
+       Uncategorised items send no category-based match emails, and a delayed or retried
+       classification triggers matching once it assigns a category.
+12. Lost requests still require the student to choose a category.
+
+
+
+
+                                                                                          Page 23 of 23
+
