@@ -1,0 +1,77 @@
+# Foundry · NUST Campus Lost & Found
+
+CS344 Assignment 3 implementation for the NUST campus. The React/Vite frontend has Home, Sign In, Report a Lost Item and My Activity. The Express API stores verified reporter sessions and lost reports in PostgreSQL through Prisma.
+
+## Local setup on Fedora
+
+You need Node.js 22.12 or newer, npm, Podman and OpenSSL. The commands below start from the [repository root](https://github.com/momin-bukhari/Campus-Lost-and-Found).
+
+### 1. Start PostgreSQL
+
+If a suitable PostgreSQL container already exists, start it and set both database URLs in `Backend/.env` to its published local port and development database. Both URLs need `?schema=campus`.
+
+For a fresh setup, run this block once. It writes ignored local environment files with generated credentials and starts PostgreSQL 16 on loopback.
+
+```bash
+(
+  set -euC
+  umask 077
+  foundry_db_password="$(openssl rand -hex 24)"
+  foundry_db_url="postgresql://foundry:${foundry_db_password}@127.0.0.1:55432/campus_lost_found?schema=campus"
+  cat > Backend/.env.podman <<EOF_PODMAN
+POSTGRES_USER=foundry
+POSTGRES_PASSWORD=${foundry_db_password}
+POSTGRES_DB=campus_lost_found
+EOF_PODMAN
+  cat > Backend/.env <<EOF_BACKEND
+NODE_ENV=development
+PORT=3000
+DATABASE_URL=${foundry_db_url}
+DIRECT_URL=${foundry_db_url}
+JWT_SECRET=$(openssl rand -hex 32)
+DEV_REPORTER_PASSWORD=$(openssl rand -hex 18)
+EOF_BACKEND
+  podman run -d --name campus-lost-found-postgres \
+    --env-file Backend/.env.podman \
+    -p 127.0.0.1:55432:5432 \
+    -v campus-lost-found-postgres-data:/var/lib/postgresql/data \
+    docker.io/library/postgres:16
+)
+```
+
+On later runs, use `podman start campus-lost-found-postgres` if the container is stopped. The named volume retains the database. Check readiness with `podman exec campus-lost-found-postgres pg_isready -U foundry -d campus_lost_found`.
+
+If configuring an existing container, copy `Backend/.env.example` to `Backend/.env`, set the two database URLs, generate a random `JWT_SECRET` with `openssl rand -hex 32`, and choose a `DEV_REPORTER_PASSWORD` of 12–128 characters. Keep the same reporter password for repeat seed runs.
+
+### 2. Install, migrate and seed
+
+```bash
+cd Backend
+npm ci
+npm run db:generate
+npm run db:migrate
+npm run db:seed
+npm run dev
+```
+
+The API listens on port 3000. The seed makes a verified `reporter@example.test` account with the password from `Backend/.env`, three categories, and school and location choices. It can be rerun with the same credentials. It creates no sample lost reports.
+
+### 3. Start the frontend
+
+From the repository root in a second terminal:
+
+```bash
+cd Frontend
+npm ci
+npm run dev -- --host localhost --port 5173 --strictPort
+```
+
+Open [http://localhost:5173/](http://localhost:5173/). If port 5173 is occupied, choose another port in the command and URL, such as 5174. Use the Vite URL for every page so the browser and API share an origin through the proxy. On localhost, the browser can accept the Secure session cookies over HTTP. The proxy forwards `/api` to `http://127.0.0.1:3000` and preserves the browser Host. A deployed frontend needs HTTPS and the same-origin API route.
+
+Sign in as `reporter@example.test` using `DEV_REPORTER_PASSWORD` from the local environment file. Open **Report**, choose a category and area, review the draft, and submit. The wizard displays the reference returned by the API. Open **My activity** and refresh to verify that the same reference persists. **Home** shows the current active-report count and the latest personal reports.
+
+## Checks
+
+Run `npm test` and `npm run lint` from `Backend/`. The backend automated tests use in-memory data. Run `npm run lint` and `npm run build` from `Frontend/`. To check the built site with the API running, run `npm run preview -- --host localhost --port 4173 --strictPort` in `Frontend/` and open [http://localhost:4173/](http://localhost:4173/).
+
+Found-item reporting, catalogue search, verified finds, claims, staff screens, and account email delivery are outside this implementation.

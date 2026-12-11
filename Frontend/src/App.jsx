@@ -1,10 +1,12 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Activity from './Activity.jsx'
 import Home from './Home.jsx'
 import Icon from './Icon.jsx'
 import Logo from './Logo.jsx'
 import Report from './Report.jsx'
 import SignIn from './SignIn.jsx'
+import { useSession } from './session.js'
+import { navigate, usePageUrl } from './navigation.js'
 import './App.css'
 
 const pages = {
@@ -12,6 +14,23 @@ const pages = {
   '/report': { title: 'Report a lost item', component: Report },
   '/activity': { title: 'My activity', component: Activity },
   '/sign-in': { title: 'Sign in', component: SignIn },
+}
+
+function pagePath(url) {
+  return url.pathname.replace(/\/$/, '') || '/home'
+}
+
+function followPageLink(event) {
+  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  const link = event.target.closest?.('a[href]')
+  if (!link || link.target || link.hasAttribute('download') || link.getAttribute('href').startsWith('#')) return
+  const url = new URL(link.href)
+  if (url.origin !== window.location.origin || !Object.hasOwn(pages, pagePath(url))) return
+  event.preventDefault()
+  link.closest('dialog[open]')?.close()
+  if (url.href !== window.location.href) navigate(url)
+  else if (url.hash) document.getElementById(url.hash.slice(1))?.scrollIntoView()
+  else window.scrollTo(0, 0)
 }
 
 const navigation = [
@@ -41,6 +60,21 @@ function Navigation({ path, className, onNavigate }) {
 
 function StudentShell({ path, children }) {
   const menu = useRef(null)
+  const { user, restoring, authError, signOut } = useSession()
+  const [signingOut, setSigningOut] = useState(false)
+  const [signOutError, setSignOutError] = useState('')
+
+  async function handleSignOut() {
+    setSigningOut(true)
+    setSignOutError('')
+    try {
+      await signOut()
+      navigate('/home', { replace: true })
+    } catch (error) {
+      setSignOutError(error.message)
+      setSigningOut(false)
+    }
+  }
 
   function closeMenu() {
     menu.current.close()
@@ -71,12 +105,24 @@ function StudentShell({ path, children }) {
             <Logo />
           </div>
           <span className="topbar-campus"><Icon name="pin" size={16} /> NUST · H-12 Campus</span>
-          <a className="account-link" href="/sign-in">
-            <span className="account-icon"><Icon name="user" size={17} /></span>
-            Sign in
-          </a>
+          {user ? (
+            <button type="button" className="account-link text-button" disabled={signingOut} onClick={handleSignOut}>
+              <span className="account-icon"><Icon name="user" size={17} /></span>
+              {signingOut ? 'Signing out…' : 'Sign out'}
+            </button>
+          ) : restoring ? (
+            <span className="topbar-session" role="status">Checking session…</span>
+          ) : (
+            <a className="account-link" href="/sign-in">
+              <span className="account-icon"><Icon name="user" size={17} /></span>
+              Sign in
+            </a>
+          )}
         </header>
-        <main className="page" id="main" tabIndex={-1}>{children}</main>
+        <main className="page" id="main" tabIndex={-1}>
+          {(signOutError || authError) && <p className="form-notice session-notice" role="status">{signOutError || authError}</p>}
+          {children}
+        </main>
       </div>
       <Navigation path={path} className="mobile-nav" />
       <dialog className="mobile-menu" ref={menu} aria-label="Navigation menu">
@@ -87,30 +133,48 @@ function StudentShell({ path, children }) {
           </button>
         </div>
         <Navigation path={path} className="side-nav" onNavigate={closeMenu} />
-        <a className="drawer-sign-in" href="/sign-in"><Icon name="user" /> Sign in</a>
+        {!user && !restoring && <a className="drawer-sign-in" href="/sign-in"><Icon name="user" /> Sign in</a>}
       </dialog>
     </div>
   )
 }
 
 function App() {
-  const path = window.location.pathname.replace(/\/$/, '') || '/home'
+  const url = usePageUrl()
+  const path = pagePath(url)
   const page = pages[path]
   const Page = page?.component
   const title = page?.title ?? 'Page unavailable'
+  const previousSection = useRef(path + url.hash)
 
   useEffect(() => {
     document.title = `${title} · Foundry`
 
-    if (window.location.hash === '#campus-search') {
-      document.getElementById('campus-search')?.scrollIntoView()
+    if (url.hash) {
+      document.getElementById(url.hash.slice(1))?.scrollIntoView()
+    } else if (previousSection.current !== path) {
+      document.getElementById('main')?.focus({ preventScroll: true })
+      window.scrollTo(0, 0)
     }
-  }, [title])
+    previousSection.current = path + url.hash
+  }, [path, title, url.hash])
+
+  useEffect(() => {
+    function refreshRestoredPage(event) {
+      if (event.persisted) window.location.reload()
+    }
+    window.addEventListener('pageshow', refreshRestoredPage)
+    document.addEventListener('click', followPageLink)
+    return () => {
+      window.removeEventListener('pageshow', refreshRestoredPage)
+      document.removeEventListener('click', followPageLink)
+    }
+  }, [])
 
   if (path === '/sign-in') {
     return (
       <>
-        <SignIn />
+        <SignIn search={url.search} />
         <Navigation path={path} className="mobile-nav" />
       </>
     )
@@ -118,7 +182,7 @@ function App() {
 
   return (
     <StudentShell path={path}>
-      {Page ? <Page /> : (
+      {Page ? <Page search={url.search} /> : (
         <header className="page-title">
           <h1>{title}</h1>
           <p><a href="/home">Back to Home</a></p>

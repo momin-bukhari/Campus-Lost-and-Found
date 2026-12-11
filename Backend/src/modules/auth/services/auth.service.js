@@ -298,7 +298,13 @@ export function createAuthService({
         });
         if (limited) return { rateLimited: limited };
         await tx.sessionFamily.create({
-          data: { id: familyId, userId: user.id, lastActivityAt: current, absoluteExpiresAt: expiresAt },
+          data: {
+            id: familyId,
+            userId: user.id,
+            createdAt: current,
+            lastActivityAt: current,
+            absoluteExpiresAt: expiresAt,
+          },
         });
         await tx.refreshToken.create({
           data: { userId: user.id, familyId, tokenHash: hashOpaqueToken(refreshToken), expiresAt },

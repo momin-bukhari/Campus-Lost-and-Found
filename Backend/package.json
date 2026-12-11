@@ -9,7 +9,9 @@
     "start": "node src/server.js",
     "test": "node --test",
     "lint": "eslint src tests",
-    "db:generate": "prisma generate --schema src/db/schema.prisma"
+    "db:generate": "prisma generate --schema src/db/schema.prisma",
+    "db:migrate": "prisma migrate deploy --schema src/db/schema.prisma",
+    "db:seed": "node src/db/seeds/development.js"
   },
   "dependencies": {
     "@prisma/client": "^6.19.0",

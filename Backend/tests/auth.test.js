@@ -85,6 +85,8 @@ describe("auth module without a database", () => {
     assert.ok(loginResult.data.accessToken);
     assert.equal("refreshToken" in loginResult.data, false);
     assert.match(login.headers.get("set-cookie"), /__Host-clf_refresh=/);
+    const [family] = db.rows.sessionFamily;
+    assert.deepEqual(family.createdAt, family.lastActivityAt);
   });
 
   it("rejects duplicate accounts and wrong passwords", async () => {

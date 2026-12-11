@@ -308,3 +308,12 @@
     padding-bottom: 4rem;
   }
 }
+
+.topbar-session {
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.session-notice {
+  margin-bottom: 1rem;
+}

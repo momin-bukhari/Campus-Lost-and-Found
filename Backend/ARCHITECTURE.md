@@ -67,6 +67,8 @@ Paths in the tables are relative to `/api/v1`. `D` means `/desks/{deskId}`. Path
 | `POST /uploads` | Active reporter/staff, multipart file + purpose (found/lost) → staging handle, expiry, thumbnail preview. Sniff and decode JPEG, PNG, WebP, HEIC (convert), max 8 MB/file, bound decoded dimensions, strip EXIF/GPS, downscale to 1600 px and create 400 px thumbnail. Bind handle to uploader and purpose. Record save consumes handles once in the transaction. Replay uses the saved result. Expire orphan files and handles. |
 | `GET /photos/{id}` | `size=thumb\|full`. Validate parent access for every read. Desk responses include the selected deskId in photo URLs so the server can enforce the same desk context. Return sanitized image bytes and correct content type. Preview of staged content is limited to its uploader via the upload response (inline thumbnail). |
 
+`GET /reference` returns `data.{schools,locations,desks,categories,filters}`. Locations and desks include `schoolId` and a nullable `school` label. A desk's `locationId` and `location` label identify its pickup site. Each related label contains `id` and `name`. The allowed values for the personal lost-request list are in `filters.lostRequests` (`status`, `sort`, `direction`). The catalogue choices are in `filters.browse` (`type`, `since`, `sort`).
+
 ### Reporter and catalogue
 
 | Method and path | Inputs → result |

@@ -257,3 +257,7 @@
     order: 0;
   }
 }
+
+.report-confirmation .btn {
+  margin-top: 1rem;
+}
