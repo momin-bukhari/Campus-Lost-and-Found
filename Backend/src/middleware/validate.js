@@ -10,7 +10,8 @@ export function validate(schema, property = "body") {
       }));
       return next(new AppError(422, "VALIDATION_ERROR", "Request validation failed.", fields));
     }
-    req[property] = result.data;
+    if (property === "query") req.validatedQuery = result.data;
+    else req[property] = result.data;
     return next();
   };
 }
