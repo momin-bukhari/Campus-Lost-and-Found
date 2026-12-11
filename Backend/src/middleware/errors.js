@@ -8,7 +8,7 @@ export class AppError extends Error {
   }
 }
 
-export function notFound(req, _res, next) {
+export function notFound(_req, _res, next) {
   next(new AppError(404, "NOT_FOUND", "The requested resource was not found."));
 }
 
@@ -36,5 +36,6 @@ export function errorHandler(error, req, res, _next) {
   };
 
   if (status >= 500) console.error({ requestId: req.id, error });
+  if (error.retryAfterSeconds) res.set("Retry-After", String(error.retryAfterSeconds));
   res.status(status).json(body);
 }
