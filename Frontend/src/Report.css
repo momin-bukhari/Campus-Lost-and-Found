@@ -1,98 +1,259 @@
+.report-exit {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
 .report-layout {
   display: grid;
-  gap: 1rem;
-  align-items: start;
-  margin-top: 1.75rem;
-}
-
-.report-type {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.75rem;
-  border: 1px solid var(--teal);
-  background: var(--mint);
-  color: var(--teal);
-}
-
-.report-type h2 {
-  font-size: 1.25rem;
-}
-
-.report-form {
-  min-width: 0;
-  padding: clamp(1rem, 3vw, 2rem);
-  border: 1px solid var(--line);
-  background: var(--white);
-}
-
-.report-notice {
-  margin-bottom: 1.5rem;
-  padding: 0.75rem 1rem;
-  border-left: 3px solid var(--teal);
-  background: var(--mint);
-  color: var(--deep);
-}
-
-.report-form fieldset {
-  display: grid;
-  gap: 1rem;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.report-form fieldset + fieldset {
+  gap: 1.25rem;
   margin-top: 1.5rem;
 }
 
-.report-form legend {
-  padding: 0;
-  margin-bottom: 0.75rem;
-  font: 600 1.5rem/1.2 var(--display);
+.report-sidebar {
+  display: contents;
+  min-width: 0;
 }
 
-.report-form textarea {
+.report-steps,
+.report-choices {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.report-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.25rem;
+  padding-bottom: 0.625rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.report-steps button {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-items: start;
+  gap: 0.375rem;
+  width: 100%;
+  min-height: 3.75rem;
+  padding: 0.25rem 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.report-steps button:disabled {
+  cursor: default;
+}
+
+.report-steps button[aria-current="step"] {
+  color: var(--ink);
+}
+
+.step-number {
+  z-index: 1;
+  display: inline-grid;
+  place-items: center;
+  width: 1.875rem;
+  height: 1.875rem;
+  border: 1px solid #a1b9b3;
+  border-radius: 50%;
+  background: var(--bg);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.report-steps [aria-current="step"] .step-number {
+  border-color: var(--yellow);
+  background: var(--yellow);
+}
+
+.report-steps .done .step-number {
+  border-color: var(--teal);
+  background: var(--teal);
+  color: var(--white);
+}
+
+.report-steps small {
+  display: none;
+}
+
+.report-privacy {
+  order: 2;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  margin-top: 0.75rem;
+  padding: 0.8125rem;
+  background: var(--mint);
+  color: var(--deep);
+  font-size: 0.8125rem;
+}
+
+.report-privacy strong {
+  display: block;
+}
+
+.report-step {
+  order: 1;
+  min-width: 0;
+}
+
+.report-step h2 {
+  margin: 0.35rem 0 0.5rem;
+  font-size: clamp(1.625rem, 3.4vw, 1.875rem);
+}
+
+.report-step form,
+.report-choices,
+.report-field-row {
+  display: grid;
+  gap: 0.875rem;
+}
+
+.step-description,
+.report-step small {
+  color: var(--muted);
+}
+
+.report-choices {
+  gap: 0.6875rem;
+}
+
+.report-choice {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.875rem;
+  border: 2px solid var(--line);
+  background: var(--white);
+}
+
+.report-choice.selected {
+  border-color: var(--teal);
+  background: var(--mint);
+}
+
+.report-choice.selected .icon-tile {
+  background: var(--white);
+}
+
+.report-choice small {
+  display: block;
+}
+
+.selected-mark {
+  display: grid;
+  place-items: center;
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: 50%;
+  background: var(--teal);
+  color: var(--white);
+}
+
+.report-step textarea {
   resize: vertical;
 }
 
-.report-form small {
-  color: var(--muted);
+.report-review {
+  border-top: 1px solid var(--line);
 }
 
-.report-form select:disabled,
-.report-actions .btn:disabled {
-  background: #e8efec;
-  border-color: #cedbd6;
-  color: var(--muted);
-  cursor: not-allowed;
-  opacity: 1;
-}
-
-.report-field-row {
+.review-section {
   display: grid;
-  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
+  gap: 0.75rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.review-section dl {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.review-section dd {
+  margin: 0.125rem 0 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-size: 0.9375rem;
+}
+
+.review-section button {
+  min-width: 44px;
+  min-height: 44px;
 }
 
 .report-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
+  gap: 0.625rem;
   padding-top: 1rem;
-  margin-top: 1.5rem;
   border-top: 1px solid var(--line);
 }
 
-@media (min-width: 42rem) {
+@media (min-width: 37rem) {
   .report-field-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
   }
 }
 
-@media (min-width: 66rem) {
+@media (min-width: 50.0625rem) {
   .report-layout {
-    grid-template-columns: 12rem minmax(0, 45rem);
-    gap: 1.5rem;
+    grid-template-columns: clamp(9rem, 17vw, 15.625rem) minmax(0, 43.125rem);
+    gap: clamp(1.5rem, 4vw, 3.4375rem);
+    margin-top: 2.625rem;
+  }
+
+  .report-sidebar {
+    display: block;
+    padding-right: clamp(0.75rem, 2vw, 1.75rem);
+    border-right: 1px solid var(--line);
+  }
+
+  .report-steps {
+    grid-template-columns: 1fr;
+    gap: 0;
+    padding-bottom: 0;
+    border: 0;
+  }
+
+  .report-steps button {
+    grid-template-columns: 1.875rem minmax(0, 1fr);
+    justify-items: start;
+    gap: 0.6875rem;
+    padding: 0 0 1rem;
+    text-align: left;
+    font-size: 0.875rem;
+  }
+
+  .report-steps li:not(:last-child) button::before {
+    position: absolute;
+    inset: 1.875rem auto 0 0.9rem;
+    border-left: 1px solid #b8cec6;
+    content: '';
+  }
+
+  .report-steps small {
+    display: block;
+    margin-top: 0.15rem;
+    font-size: 0.75rem;
+  }
+
+  .report-privacy {
+    margin-top: 0.5rem;
+  }
+
+  .report-step {
+    order: 0;
   }
 }
