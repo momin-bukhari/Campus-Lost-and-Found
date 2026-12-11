@@ -1,13 +1,15 @@
+import { useEffect } from 'react'
 import Icon from './Icon.jsx'
+import Activity from './Activity.jsx'
 import Report from './Report.jsx'
 import SignIn from './SignIn.jsx'
 import './App.css'
 
 const pages = [
   { path: '/home', title: 'Home', label: 'Home', icon: 'home', component: Home },
-  { path: '/sign-in', title: 'Sign in', label: 'Sign in', icon: 'user', component: SignIn },
   { path: '/report', title: 'Report a lost item', label: 'Report', icon: 'plus', component: Report },
-  { path: '/activity', title: 'My activity', label: 'My activity', icon: 'activity' },
+  { path: '/activity', title: 'My activity', label: 'My activity', icon: 'activity', component: Activity },
+  { path: '/sign-in', title: 'Sign in', label: 'Sign in', icon: 'user', component: SignIn },
 ]
 
 function Home() {
@@ -43,10 +45,14 @@ function App() {
   const path = window.location.pathname.replace(/\/$/, '') || '/home'
   const page = pages.find((entry) => entry.path === path)
   const Page = page?.component
+  const title = page?.title ?? 'Page unavailable'
+
+  useEffect(() => {
+    document.title = `${title} · Foundry`
+  }, [title])
 
   return (
     <div className="shell">
-      <title>{page?.title ?? 'Page unavailable'} · Foundry</title>
       <a className="skip-link" href="#main">Skip to content</a>
       <header className="site-header">
         <a className="logo" href="/home">
@@ -69,7 +75,7 @@ function App() {
       <main className="page" id="main" tabIndex={-1}>
         {Page ? <Page /> : (
           <header className="page-title">
-            <h1>{page?.title ?? 'Page unavailable'}</h1>
+            <h1>{title}</h1>
             <p><a href="/home">Back to Home</a></p>
           </header>
         )}
