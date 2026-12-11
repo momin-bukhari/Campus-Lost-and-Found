@@ -2,6 +2,7 @@ import express from "express";
 import { errorHandler, notFound } from "./middleware/errors.js";
 import { requestId } from "./middleware/request-id.js";
 import authRoutes from "./modules/auth/routes/auth.routes.js";
+import lostRequestRoutes from "./modules/lost-requests/routes/lost-request.routes.js";
 
 export function createApp() {
   const app = express();
@@ -11,6 +12,7 @@ export function createApp() {
   app.use(requestId);
   app.use(express.json({ limit: "1mb" }));
   app.use("/api/v1", authRoutes);
+  app.use("/api/v1", lostRequestRoutes);
 
   app.get("/health", (_req, res) => {
     res.status(200).json({ data: { status: "ok" } });
