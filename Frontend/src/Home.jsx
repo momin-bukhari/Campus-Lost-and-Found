@@ -1,17 +1,28 @@
 import { useState } from 'react'
 import Icon from './Icon.jsx'
+import { useSession } from './session.js'
+import { useApiResource } from './useApiResource.js'
 import './Home.css'
 
 const metrics = ['Active reports', 'Open claims', 'Items returned']
 
-function DashboardStats() {
+function DashboardStats({ activeCount, activeLoading }) {
   return (
     <section className="dashboard-stats" aria-label="Dashboard statistics">
       <dl>
         {metrics.map((label) => (
           <div className="dashboard-stat" key={label}>
             <dt className="eyebrow">{label}</dt>
-            <dd><strong aria-hidden="true">—</strong><small>Unavailable</small></dd>
+            <dd>
+              {label === 'Active reports' && activeCount !== undefined ? (
+                <strong>{activeCount}</strong>
+              ) : (
+                <>
+                  <strong aria-hidden="true">—</strong>
+                  <small>{label === 'Active reports' && activeLoading ? 'Loading…' : 'Unavailable'}</small>
+                </>
+              )}
+            </dd>
           </div>
         ))}
       </dl>
@@ -70,26 +81,44 @@ function RecentFinds() {
   )
 }
 
-function RecentActivity() {
+function RecentActivity({ user, canViewReports, restoring, response, error }) {
+  const reports = response?.data ?? []
+  let status = user
+    ? 'Personal lost reports are available to reporter accounts.'
+    : 'Sign in to view activity linked to your account.'
+  if (restoring || (canViewReports && !response && !error)) status = 'Loading your activity…'
+  if (error) status = error
+  if (response && reports.length === 0) status = 'You haven’t submitted any lost reports yet.'
   return (
     <aside className="dashboard-updates" aria-labelledby="recent-activity-title">
       <span className="eyebrow">Your updates</span>
       <h2 id="recent-activity-title">Recent activity</h2>
       <ol className="dashboard-timeline">
-        <li>
-          <span className="timeline-marker"><Icon name="activity" size={16} /></span>
-          <div>
-            <strong>Personal updates unavailable</strong>
-            <p>Sign in to view activity linked to your account.</p>
-            <a className="text-link" href="/activity">My activity <Icon name="arrow" size={16} /></a>
-          </div>
-        </li>
+        {reports.length ? reports.map((report) => (
+          <li key={report.id}>
+            <span className="timeline-marker"><Icon name="activity" size={16} /></span>
+            <div>
+              <strong>{report.category?.name ?? 'Lost item report'}</strong>
+              <p>{report.referenceNumber} · <time dateTime={report.updatedAt}>{new Date(report.updatedAt).toLocaleDateString()}</time></p>
+            </div>
+          </li>
+        )) : (
+          <li>
+            <span className="timeline-marker"><Icon name="activity" size={16} /></span>
+            <p role="status">{status}</p>
+          </li>
+        )}
       </ol>
+      <a className="text-link" href="/activity">My activity <Icon name="arrow" size={16} /></a>
     </aside>
   )
 }
 
 export default function Home() {
+  const { user, restoring } = useSession()
+  const canViewReports = user?.role === 'REPORTER'
+  const active = useApiResource(canViewReports ? '/me/lost-requests?status=OPEN&pageSize=1' : null)
+  const activity = useApiResource(canViewReports ? '/me/lost-requests?sort=updatedAt&pageSize=3' : null)
   return (
     <>
       <header className="page-title page-heading-actions">
@@ -102,13 +131,13 @@ export default function Home() {
           <Icon name="plus" size={18} /> Report a lost item
         </a>
       </header>
-      <DashboardStats />
+      <DashboardStats activeCount={active.response?.pageInfo.total} activeLoading={restoring || (canViewReports && !active.response && !active.error)} />
       <div className="dashboard-grid">
         <div>
           <CampusSearch />
           <RecentFinds />
         </div>
-        <RecentActivity />
+        <RecentActivity user={user} canViewReports={canViewReports} restoring={restoring} response={activity.response} error={activity.error} />
       </div>
     </>
   )

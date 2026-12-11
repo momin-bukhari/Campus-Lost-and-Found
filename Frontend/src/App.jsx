@@ -1,10 +1,11 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Activity from './Activity.jsx'
 import Home from './Home.jsx'
 import Icon from './Icon.jsx'
 import Logo from './Logo.jsx'
 import Report from './Report.jsx'
 import SignIn from './SignIn.jsx'
+import { useSession } from './session.js'
 import './App.css'
 
 const pages = {
@@ -41,6 +42,21 @@ function Navigation({ path, className, onNavigate }) {
 
 function StudentShell({ path, children }) {
   const menu = useRef(null)
+  const { user, restoring, authError, signOut } = useSession()
+  const [signingOut, setSigningOut] = useState(false)
+  const [signOutError, setSignOutError] = useState('')
+
+  async function handleSignOut() {
+    setSigningOut(true)
+    setSignOutError('')
+    try {
+      await signOut()
+      window.location.replace('/home')
+    } catch (error) {
+      setSignOutError(error.message)
+      setSigningOut(false)
+    }
+  }
 
   function closeMenu() {
     menu.current.close()
@@ -71,12 +87,24 @@ function StudentShell({ path, children }) {
             <Logo />
           </div>
           <span className="topbar-campus"><Icon name="pin" size={16} /> NUST · H-12 Campus</span>
-          <a className="account-link" href="/sign-in">
-            <span className="account-icon"><Icon name="user" size={17} /></span>
-            Sign in
-          </a>
+          {user ? (
+            <button type="button" className="account-link text-button" disabled={signingOut} onClick={handleSignOut}>
+              <span className="account-icon"><Icon name="user" size={17} /></span>
+              {signingOut ? 'Signing out…' : 'Sign out'}
+            </button>
+          ) : restoring ? (
+            <span className="topbar-session" role="status">Checking session…</span>
+          ) : (
+            <a className="account-link" href="/sign-in">
+              <span className="account-icon"><Icon name="user" size={17} /></span>
+              Sign in
+            </a>
+          )}
         </header>
-        <main className="page" id="main" tabIndex={-1}>{children}</main>
+        <main className="page" id="main" tabIndex={-1}>
+          {(signOutError || authError) && <p className="form-notice session-notice" role="status">{signOutError || authError}</p>}
+          {children}
+        </main>
       </div>
       <Navigation path={path} className="mobile-nav" />
       <dialog className="mobile-menu" ref={menu} aria-label="Navigation menu">
@@ -87,7 +115,7 @@ function StudentShell({ path, children }) {
           </button>
         </div>
         <Navigation path={path} className="side-nav" onNavigate={closeMenu} />
-        <a className="drawer-sign-in" href="/sign-in"><Icon name="user" /> Sign in</a>
+        {!user && !restoring && <a className="drawer-sign-in" href="/sign-in"><Icon name="user" /> Sign in</a>}
       </dialog>
     </div>
   )
@@ -105,6 +133,12 @@ function App() {
     if (window.location.hash === '#campus-search') {
       document.getElementById('campus-search')?.scrollIntoView()
     }
+
+    function refreshRestoredPage(event) {
+      if (event.persisted) window.location.reload()
+    }
+    window.addEventListener('pageshow', refreshRestoredPage)
+    return () => window.removeEventListener('pageshow', refreshRestoredPage)
   }, [title])
 
   if (path === '/sign-in') {

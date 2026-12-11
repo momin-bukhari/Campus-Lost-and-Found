@@ -28,7 +28,7 @@ export default function ReportCard({ report, unavailableMessage, detailsHref }) 
           </small>
         )}
       </div>
-      {!report && <a className="text-link" href="/sign-in">Sign in <Icon name="arrow" size={16} /></a>}
+      {!report && <a className="text-link" href="/sign-in?next=%2Factivity">Sign in <Icon name="arrow" size={16} /></a>}
       {report && detailsHref && (
         <a className="text-link" href={detailsHref} aria-label={`View report ${report.referenceNumber}`}>
           View details <Icon name="arrow" size={16} />

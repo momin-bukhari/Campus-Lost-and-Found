@@ -170,7 +170,7 @@
   color: var(--deep);
 }
 
-.dashboard-timeline .text-link {
+.dashboard-updates .text-link {
   justify-content: flex-start;
   color: var(--teal);
   font-size: 0.875rem;

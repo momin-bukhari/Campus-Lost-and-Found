@@ -1,18 +1,37 @@
 import { useState } from 'react'
 import Icon from './Icon.jsx'
 import Logo from './Logo.jsx'
+import { useSession } from './session.js'
 import './SignIn.css'
 
 export default function SignIn() {
+  const { user, restoring, signIn } = useSession()
+  const next = new URLSearchParams(window.location.search).get('next')
+  const destination = ['/activity', '/report?type=lost'].includes(next) ? next : '/home'
+  const [submitting, setSubmitting] = useState(false)
   const [role, setRole] = useState('student')
   const [feedback, setFeedback] = useState('')
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault()
-    const { email, password } = event.currentTarget.elements
-    email.value = ''
-    password.value = ''
-    setFeedback('Sign-in is not connected yet.')
+    if (submitting || restoring) return
+
+    const { email, password, rememberMe } = event.currentTarget.elements
+    setSubmitting(true)
+    setFeedback('')
+    try {
+      const account = await signIn({
+        email: email.value.trim(),
+        password: password.value,
+        rememberMe: rememberMe.checked,
+      })
+      password.value = ''
+      window.location.replace(account.role === 'REPORTER' ? destination : '/home')
+    } catch (error) {
+      password.value = ''
+      setFeedback(error.message)
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -32,57 +51,61 @@ export default function SignIn() {
               ? 'Use the email registered to your Foundry account.'
               : 'Use the email registered to your desk administrator account.'}</p>
           </header>
-          <form method="post" onSubmit={handleSubmit} onInput={() => setFeedback('')}>
-            <fieldset className="role-switch">
-              <legend>Account type</legend>
-              <label>
-                <input
-                  type="radio"
-                  name="account-type"
-                  value="student"
-                  checked={role === 'student'}
-                  onChange={(event) => setRole(event.target.value)}
-                />
-                <span>Student</span>
-              </label>
-              <label>
-                <input
-                  type="radio"
-                  name="account-type"
-                  value="desk"
-                  checked={role === 'desk'}
-                  onChange={(event) => setRole(event.target.value)}
-                />
-                <span>Desk administrator</span>
-              </label>
-            </fieldset>
-            <div className="field">
-              <label htmlFor="email">Email</label>
-              <input id="email" name="email" type="email" autoComplete="username" required />
-            </div>
-            <div className="field">
-              <label htmlFor="password">Password</label>
-              <input id="password" name="password" type="password" autoComplete="current-password" required />
-            </div>
-            <div className="auth-account-options">
-              <label><input type="checkbox" name="rememberMe" /> Keep me signed in</label>
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => setFeedback('Password reset is not connected yet.')}
-              >
-                Forgot password?
+          {user ? (
+            <p className="form-notice"><a href={destination}>Continue as {user.name}</a></p>
+          ) : (
+            <form method="post" onSubmit={handleSubmit} onInput={() => setFeedback('')}>
+              <fieldset className="role-switch">
+                <legend>Account type</legend>
+                <label>
+                  <input
+                    type="radio"
+                    name="account-type"
+                    value="student"
+                    checked={role === 'student'}
+                    onChange={(event) => setRole(event.target.value)}
+                  />
+                  <span>Student</span>
+                </label>
+                <label>
+                  <input
+                    type="radio"
+                    name="account-type"
+                    value="desk"
+                    checked={role === 'desk'}
+                    onChange={(event) => setRole(event.target.value)}
+                  />
+                  <span>Desk administrator</span>
+                </label>
+              </fieldset>
+              <div className="field">
+                <label htmlFor="email">Email</label>
+                <input id="email" name="email" type="email" autoComplete="username" required />
+              </div>
+              <div className="field">
+                <label htmlFor="password">Password</label>
+                <input id="password" name="password" type="password" autoComplete="current-password" maxLength={128} required />
+              </div>
+              <div className="auth-account-options">
+                <label><input type="checkbox" name="rememberMe" /> Keep me signed in</label>
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => setFeedback('Password reset email delivery is unavailable.')}
+                >
+                  Forgot password?
+                </button>
+              </div>
+              <button type="submit" className="btn" disabled={restoring || submitting}>
+                {submitting ? 'Signing in…' : 'Sign in'} <Icon name="arrow" size={18} />
               </button>
-            </div>
-            <button type="submit" className="btn">
-              Sign in <Icon name="arrow" size={18} />
-            </button>
-            <div className="auth-connection">
-              <Icon name="shield" size={17} />
-              <span>Account services are currently unavailable.</span>
-            </div>
-            <p className={feedback ? 'form-notice' : 'auth-feedback-empty'} role="status">{feedback}</p>
-          </form>
+              <div className="auth-connection">
+                <Icon name="shield" size={17} />
+                <span>Use your verified Foundry account.</span>
+              </div>
+              <p className={feedback ? 'form-notice' : 'auth-feedback-empty'} role="status">{feedback}</p>
+            </form>
+          )}
         </section>
       </div>
     </main>
