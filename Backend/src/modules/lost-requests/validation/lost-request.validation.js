@@ -56,18 +56,24 @@ export const closeLostRequestSchema = z.object({
 }).strict();
 
 const emptyQuery = z.object({}).strict();
+export const lostRequestFilters = {
+  status: ["OPEN", "CLOSED_FOUND", "CLOSED_COLLECTED", "CLOSED_NOT_NEEDED", "EXPIRED"],
+  sort: ["createdAt", "updatedAt", "expiresAt", "referenceNumber"],
+  direction: ["asc", "desc"],
+};
+
 export const listLostRequestsQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
-  status: z.enum(["OPEN", "CLOSED_FOUND", "CLOSED_COLLECTED", "CLOSED_NOT_NEEDED", "EXPIRED"]).optional(),
+  status: z.enum(lostRequestFilters.status).optional(),
   categoryId: uuid.optional(),
   locationId: uuid.optional(),
   requesterId: uuid.optional(),
   reference: z.string().trim().max(32).optional(),
   from: dateTime.optional(),
   to: dateTime.optional(),
-  sort: z.enum(["createdAt", "updatedAt", "expiresAt", "referenceNumber"]).default("createdAt"),
-  direction: z.enum(["asc", "desc"]).default("desc"),
+  sort: z.enum(lostRequestFilters.sort).default("createdAt"),
+  direction: z.enum(lostRequestFilters.direction).default("desc"),
 }).strict().superRefine((query, context) => {
   if (query.from && query.to && query.from > query.to) {
     context.addIssue({ code: z.ZodIssueCode.custom, path: ["from"], message: "from must be no later than to." });

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import ReportCard from './ReportCard.jsx'
 import { useSession } from './session.js'
 import { useApiResource } from './useApiResource.js'
@@ -16,7 +17,7 @@ function activityUrl(tab, page = 1) {
   return query.size ? '/activity?' + query : '/activity'
 }
 
-function PersonalReports({ page, tab }) {
+function PersonalReports({ page, tab, onRetry }) {
   const { user, restoring } = useSession()
   const { response, error } = useApiResource(
     user?.role === 'REPORTER' && tab !== 'claims' ? '/me/lost-requests?page=' + page : null,
@@ -26,7 +27,7 @@ function PersonalReports({ page, tab }) {
   if (!user) return <ReportCard unavailableMessage="Sign in to see lost reports linked to your account." />
   if (tab === 'claims') return <p className="report-list-empty">Claim history is unavailable.</p>
   if (user.role !== 'REPORTER') return <p className="report-list-empty">This view is for reporter accounts.</p>
-  if (error) return <p className="form-notice" role="alert">{error} <a href={activityUrl(tab, page)}>Try again</a></p>
+  if (error) return <p className="form-notice" role="alert">{error} <button className="text-button" type="button" onClick={onRetry}>Try again</button></p>
   if (!response) return <p className="report-list-empty" role="status">Loading your lost reports…</p>
 
   const { data: reports, pageInfo } = response
@@ -47,8 +48,9 @@ function PersonalReports({ page, tab }) {
   )
 }
 
-export default function Activity() {
-  const query = new URLSearchParams(window.location.search)
+export default function Activity({ search }) {
+  const [attempt, setAttempt] = useState(0)
+  const query = new URLSearchParams(search)
   const tab = tabs.find(({ value }) => value === query.get('tab'))?.value ?? 'all'
   const requestedPage = Number(query.get('page'))
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1
@@ -68,7 +70,7 @@ export default function Activity() {
         ))}
       </nav>
       <section className="report-list" aria-label="Activity list">
-        <PersonalReports page={page} tab={tab} />
+        <PersonalReports key={attempt} page={page} tab={tab} onRetry={() => setAttempt(attempt + 1)} />
       </section>
     </>
   )

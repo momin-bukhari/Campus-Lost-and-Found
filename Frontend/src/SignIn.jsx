@@ -2,11 +2,12 @@ import { useState } from 'react'
 import Icon from './Icon.jsx'
 import Logo from './Logo.jsx'
 import { useSession } from './session.js'
+import { navigate } from './navigation.js'
 import './SignIn.css'
 
-export default function SignIn() {
+export default function SignIn({ search }) {
   const { user, restoring, signIn } = useSession()
-  const next = new URLSearchParams(window.location.search).get('next')
+  const next = new URLSearchParams(search).get('next')
   const destination = ['/activity', '/report?type=lost'].includes(next) ? next : '/home'
   const [submitting, setSubmitting] = useState(false)
   const [role, setRole] = useState('student')
@@ -26,7 +27,7 @@ export default function SignIn() {
         rememberMe: rememberMe.checked,
       })
       password.value = ''
-      window.location.replace(account.role === 'REPORTER' ? destination : '/home')
+      navigate(account.role === 'REPORTER' ? destination : '/home', { replace: true })
     } catch (error) {
       password.value = ''
       setFeedback(error.message)
@@ -35,7 +36,7 @@ export default function SignIn() {
   }
 
   return (
-    <main className="auth-page" id="main">
+    <main className="auth-page" id="main" tabIndex={-1}>
       <a className="text-link auth-back" href="/home"><Icon name="back" size={17} /> Back to Foundry</a>
       <div className="auth-card">
         <aside className="auth-panel" aria-label="About Foundry">

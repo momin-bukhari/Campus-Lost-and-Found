@@ -6,6 +6,7 @@ import Logo from './Logo.jsx'
 import Report from './Report.jsx'
 import SignIn from './SignIn.jsx'
 import { useSession } from './session.js'
+import { navigate, usePageUrl } from './navigation.js'
 import './App.css'
 
 const pages = {
@@ -13,6 +14,23 @@ const pages = {
   '/report': { title: 'Report a lost item', component: Report },
   '/activity': { title: 'My activity', component: Activity },
   '/sign-in': { title: 'Sign in', component: SignIn },
+}
+
+function pagePath(url) {
+  return url.pathname.replace(/\/$/, '') || '/home'
+}
+
+function followPageLink(event) {
+  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  const link = event.target.closest?.('a[href]')
+  if (!link || link.target || link.hasAttribute('download') || link.getAttribute('href').startsWith('#')) return
+  const url = new URL(link.href)
+  if (url.origin !== window.location.origin || !Object.hasOwn(pages, pagePath(url))) return
+  event.preventDefault()
+  link.closest('dialog[open]')?.close()
+  if (url.href !== window.location.href) navigate(url)
+  else if (url.hash) document.getElementById(url.hash.slice(1))?.scrollIntoView()
+  else window.scrollTo(0, 0)
 }
 
 const navigation = [
@@ -51,7 +69,7 @@ function StudentShell({ path, children }) {
     setSignOutError('')
     try {
       await signOut()
-      window.location.replace('/home')
+      navigate('/home', { replace: true })
     } catch (error) {
       setSignOutError(error.message)
       setSigningOut(false)
@@ -122,29 +140,41 @@ function StudentShell({ path, children }) {
 }
 
 function App() {
-  const path = window.location.pathname.replace(/\/$/, '') || '/home'
+  const url = usePageUrl()
+  const path = pagePath(url)
   const page = pages[path]
   const Page = page?.component
   const title = page?.title ?? 'Page unavailable'
+  const previousSection = useRef(path + url.hash)
 
   useEffect(() => {
     document.title = `${title} · Foundry`
 
-    if (window.location.hash === '#campus-search') {
-      document.getElementById('campus-search')?.scrollIntoView()
+    if (url.hash) {
+      document.getElementById(url.hash.slice(1))?.scrollIntoView()
+    } else if (previousSection.current !== path) {
+      document.getElementById('main')?.focus({ preventScroll: true })
+      window.scrollTo(0, 0)
     }
+    previousSection.current = path + url.hash
+  }, [path, title, url.hash])
 
+  useEffect(() => {
     function refreshRestoredPage(event) {
       if (event.persisted) window.location.reload()
     }
     window.addEventListener('pageshow', refreshRestoredPage)
-    return () => window.removeEventListener('pageshow', refreshRestoredPage)
-  }, [title])
+    document.addEventListener('click', followPageLink)
+    return () => {
+      window.removeEventListener('pageshow', refreshRestoredPage)
+      document.removeEventListener('click', followPageLink)
+    }
+  }, [])
 
   if (path === '/sign-in') {
     return (
       <>
-        <SignIn />
+        <SignIn search={url.search} />
         <Navigation path={path} className="mobile-nav" />
       </>
     )
@@ -152,7 +182,7 @@ function App() {
 
   return (
     <StudentShell path={path}>
-      {Page ? <Page /> : (
+      {Page ? <Page search={url.search} /> : (
         <header className="page-title">
           <h1>{title}</h1>
           <p><a href="/home">Back to Home</a></p>

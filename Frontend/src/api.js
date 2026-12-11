@@ -1,5 +1,22 @@
 let session = null
 let refreshing = null
+let logoutVersion = 0
+const sessionChannel = new BroadcastChannel('foundry-session')
+
+function clearSession() {
+  logoutVersion++
+  session = null
+}
+
+export function onRemoteLogout(listener) {
+  function handleMessage(event) {
+    if (event.data !== 'logout') return
+    clearSession()
+    listener()
+  }
+  sessionChannel.addEventListener('message', handleMessage)
+  return () => sessionChannel.removeEventListener('message', handleMessage)
+}
 
 class ApiError extends Error {
   constructor(status, error) {
@@ -43,7 +60,9 @@ function withCookieLock(action) {
 
 export async function login(credentials) {
   return withCookieLock(async () => {
+    const version = logoutVersion
     const { data } = await request('/auth/login', { method: 'POST', body: credentials })
+    if (version !== logoutVersion) throw new ApiError(401, { message: 'Session changed. Sign in again.' })
     session = data
     return data.user
   })
@@ -52,13 +71,16 @@ export async function login(credentials) {
 export async function logout() {
   await withCookieLock(async () => {
     await request('/auth/logout', { method: 'POST', headers: csrfHeader() })
-    session = null
+    clearSession()
+    sessionChannel.postMessage('logout')
   })
 }
 
 function refreshSession() {
   if (!refreshing) {
+    const version = logoutVersion
     refreshing = withCookieLock(async () => {
+      if (version !== logoutVersion) return null
       const headers = csrfHeader()
       if (!headers['X-CSRF-Token']) {
         session = null
@@ -66,6 +88,7 @@ function refreshSession() {
       }
       try {
         const { data } = await request('/auth/refresh', { method: 'POST', headers })
+        if (version !== logoutVersion) return null
         session = data
         return data
       } catch (error) {
@@ -89,6 +112,7 @@ export async function restoreUser() {
 
 export async function authenticatedRequest(path, options = {}) {
   const original = session
+  const version = logoutVersion
   const send = (current) => request(path, {
     ...options,
     headers: { ...options.headers, Authorization: 'Bearer ' + current.accessToken },
@@ -98,8 +122,10 @@ export async function authenticatedRequest(path, options = {}) {
   try {
     return await send(original)
   } catch (error) {
+    if (version !== logoutVersion) throw new DOMException('Session ended.', 'AbortError')
     if (error.status !== 401 || error.code !== 'INVALID_TOKEN') throw error
     const renewed = session !== original ? session : await refreshSession()
+    if (version !== logoutVersion) throw new DOMException('Session ended.', 'AbortError')
     if (!renewed || renewed.user.id !== original.user.id) {
       session = null
       throw new ApiError(401, { message: 'Your session has changed. Sign in to continue.' })
