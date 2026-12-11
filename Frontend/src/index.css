@@ -91,3 +91,26 @@ svg {
 .btn.yellow:hover {
   background: #f3d65f;
 }
+
+.field {
+  display: grid;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.field label {
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.field input,
+.field select,
+.field textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid #829a94;
+  border-radius: 3px;
+  background: var(--white);
+}
