@@ -1,11 +1,12 @@
 import Icon from './Icon.jsx'
+import Report from './Report.jsx'
 import SignIn from './SignIn.jsx'
 import './App.css'
 
 const pages = [
   { path: '/home', title: 'Home', label: 'Home', icon: 'home', component: Home },
   { path: '/sign-in', title: 'Sign in', label: 'Sign in', icon: 'user', component: SignIn },
-  { path: '/report', title: 'Report a lost item', label: 'Report', icon: 'plus' },
+  { path: '/report', title: 'Report a lost item', label: 'Report', icon: 'plus', component: Report },
   { path: '/activity', title: 'My activity', label: 'My activity', icon: 'activity' },
 ]
 
