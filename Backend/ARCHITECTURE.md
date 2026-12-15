@@ -2,7 +2,28 @@
 
 A report records what someone saw. Verification records what a desk physically checked. A claim records a person's assertion of ownership. Only an in-person handover records collection. Keep those facts separate in the API, database transactions and audit trail. For example, a finder can report an unattended drop-off and trigger a match while the item is still ineligible for a claim.
 
-This is the implementation contract for the MVP. The repository contains the PostgreSQL core migration, Prisma model and backend module directories. The MVP workflow migration extends the core schema. The routes and workers below are proposed work. The frontend document maps the routes to every screen. The agreed schema-design changes take precedence over the older SRS and module documents. [Frontend page map](../Frontend/ARCHITECTURE.md) · [Agreed changes](../Context/Specification-Changes.md) · [Prisma schema](src/db/schema.prisma) · [Core SQL constraints](src/db/migrations/20261209000000_core/migration.sql) · [ERD](src/db/ERD.md)
+This document defines the MVP contract and tracks the backend implementation. The frontend document maps the contract to each screen. The agreed schema-design changes take precedence over the older SRS and module documents. [Frontend page map](../Frontend/ARCHITECTURE.md) · [Agreed changes](../Context/Specification-Changes.md) · [ERD](src/db/ERD.md)
+
+## Implementation checklist
+
+Each checked item covers the scope named on that line. The HTTP contract below describes the full MVP target.
+
+- [x] **Backend foundation.** Express runtime, `GET /health`, shared authentication and validation middleware, request IDs and error handling, Prisma schema, core and MVP migrations, and a development seed. [App wiring](src/app.js) · [Prisma schema](src/db/schema.prisma) · [Migrations](src/db/migrations/) · [Seed](src/db/seeds/development.js)
+- [x] **Authentication API (`auth`).** Signup, verification and reset tokens, email job enqueueing, login, refresh rotation, logout, password changes, staff unlock and `GET /me`. The session family currently has an eight-hour absolute limit for reporters as well as staff. [Module documentation](src/modules/auth/README.md)
+- [x] **Reference reads (`reference-data`).** Authenticated `GET /reference` returns active schools, locations, desks, categories and filter values. [Reference route](src/modules/reference-data/routes/reference.routes.js)
+- [x] **Core lost requests (`lost-requests`).** Reporter create, list, detail, edit, close, extend and reopen. Staff can file for a linked account or walk-in and read scoped requests under `/api/v1/admin/desks/{deskId}/lost-requests`. Campus-wide reads use `/api/v1/admin/lost-requests`. Lists currently use `page` and `pageSize`. [Module documentation](src/modules/lost-requests/README.md)
+- [x] **Audit writes for implemented flows.** Authentication and lost-request changes append audit events. [Authentication service](src/modules/auth/services/auth.service.js) · [Lost-request service](src/modules/lost-requests/services/lost-request.service.js)
+- [ ] **Lost-request additions.** Photos, history and allowed actions in responses, duplicate warnings, staff notes and close-on-behalf, scheduled expiry, reminders and handover-linked closure. Match links and suggestions depend on matching.
+- [ ] **Public summary and reporter views.** Public return counts, reporter dashboard and combined activity endpoint.
+- [ ] **Found items and catalogue (`found-items`).** Reporter and desk intake, browse and search, custody, verification, sightings and stock operations.
+- [ ] **Claims (`claims`).** Create, list, withdraw and scoped desk review.
+- [ ] **Handovers (`handovers`).** Pickup preview and completion, receipts, history, corrections and reversals.
+- [ ] **Matching (`matching`) and classification.** Classification worker, match computation, suggestions and dismissals.
+- [ ] **Notifications (`notifications`) and email.** Inbox API, email provider integration and workers to deliver queued messages, including signup verification and password resets.
+- [ ] **Uploads and file storage.** Image validation and sanitization, staging, authorized photo reads and cleanup.
+- [ ] **Directory (`directory`).** Exact-email lookup for desk filing and pickup.
+- [ ] **Desk administration and campus setup (`admin`).** Desk dashboard, scoped search and people views, flags, operator provisioning, reference management and settings.
+- [ ] **Audit reads and exports (`audit`).** Scoped audit queries and protected exports.
 
 ## Runtime and ownership
 

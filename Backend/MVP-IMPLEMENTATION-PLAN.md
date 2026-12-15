@@ -1,0 +1,78 @@
+# Campus Lost & Found · MVP implementation plan
+
+The MVP is complete when a reporter can verify their email, file or discover a report, and receive updates, and a desk operator can verify custody, review competing claims, and record an in-person pickup. A superadmin must be able to configure desks and operator access, and staff must be able to trace actions through scoped history. The checklist follows the [backend contract](ARCHITECTURE.md), [frontend page map](../Frontend/ARCHITECTURE.md), and [agreed scope changes](../Context/Specification-Changes.md).
+
+## Already implemented
+
+- [x] Set up the Express API, health endpoint, environment validation, request IDs, shared errors, Prisma schema, core and MVP migrations, and a local development seed. [API entry point](src/app.js) · [Migrations](src/db/migrations/) · [Seed](src/db/seeds/development.js)
+- [x] Implement signup, verification and password-reset tokens, login, refresh rotation, logout, password changes, staff unlock, and `GET /me`. Verification and reset requests write email jobs to the outbox. [Auth module](src/modules/auth/README.md)
+- [x] Serve authenticated reference data for categories, schools, locations, desks, and filters through `GET /reference`. [Reference route](src/modules/reference-data/routes/reference.routes.js)
+- [x] Implement core lost requests. Reporters can create, list, read, edit, close, extend, and reopen their own requests. Staff can file for a linked reporter or walk-in and read requests in scope. Superadmins can read campus-wide. The service handles idempotency, stale writes, the open-request cap, and effective expiry at request time. [Lost requests module](src/modules/lost-requests/README.md)
+- [x] Write audit events for authentication and lost-request changes. Add in-memory automated tests for auth and lost requests and a smoke test for API health. [Backend tests](tests/)
+- [x] Connect the Assignment 3 sign-in, lost-report wizard, and personal report views to the API. [Local setup and walkthrough](../README.md)
+
+## 1. Prepare shared infrastructure and finish account entry
+
+Start here. Email delivery and private uploads can be developed independently once a local PostgreSQL test environment is available.
+
+- [ ] Add a repeatable PostgreSQL integration environment that applies the checked-in migrations and seeds reporters in different account states, operators with overlapping and disjoint assignments, a superadmin, and a shared desk with no school affiliation.
+- [ ] Reuse the existing authorization and lost-request scoping rules for new endpoints. Apply object scope to lists, counts, direct reads, photos and exports. Reuse transactional command replay, optimistic checks, and audit writes for new workflow commands.
+- [ ] Resolve the API differences before wiring more screens. Decide how to adopt the contract’s `/desks` and `/super` paths and cursor pagination while preserving current `/admin` lost-request callers and page-based client requests. Align reporter session expiry with the documented inactivity policy or update the contract to reflect the agreed limit.
+- [ ] Build the PostgreSQL outbox worker and connect a mail provider. Deliver signup verification and password resets with leased jobs, retries, stable delivery keys, and token payload redaction after sending. Wire signup, verification, reset, and staff unlock into the frontend.
+- [ ] Implement authenticated staging uploads and photo reads. Validate and sanitize images, create thumbnails, store bytes privately, bind handles to uploader and purpose, consume handles in the report transaction, and clean up expired staging objects. Enforce parent record access when serving each photo.
+
+Advance when signup and password reset messages reach a test mailbox, migrations apply to a clean database, and staged photos pass ownership, expiry, and rollback checks.
+
+## 2. Deliver reporting, catalogue, and desk verification
+
+Build the found-item data path on top of uploads. Catalogue and desk screens can share the same item states and use their respective read projections.
+
+- [ ] Finish lost-request photos and editing, duplicate warnings, owner-safe history and allowed actions. Add desk notes and close-on-behalf. Keep expiry enforcement at request time and add a scheduled sweep to persist expired rows.
+- [ ] Implement exact-email account lookup for desk filing and pickup. Return a minimal account card, record the lookup, and keep unlinked walk-in details on their report.
+- [ ] Implement reporter found-item filing, own list/detail, pre-verification edit and withdrawal. Support in-place finds and pending drop-offs, require a photo, preserve original find location separately from custody desk, and queue classification on intake.
+- [ ] Implement desk direct receipt and on-behalf filing, pending and inventory queues, single and bulk verification, physical tags and shelf text, notes, sightings, move-to-desk, missing and recovery checks, relisting, and duplicate merges. Persist verification outcomes with item versions and audit history.
+- [ ] Implement the classification worker. Keep uncertain or pending items available under General where otherwise eligible, store the prediction and model metadata, and guard against stale photo results overwriting desk corrections.
+- [ ] Implement authenticated catalogue search and item detail, safe labels and photos, visibility checks, reporter sightings, and signed seen-item tokens. Wire report uploads, browse, found-item history, and desk intake and verification screens to the API.
+
+Advance when a reporter can submit a find with photos and a desk operator can physically verify it, assign a tag, and see an accurate inventory record. Verify that the original find location stays intact and that catalogue views expose only approved fields.
+
+## 3. Deliver claims and in-person collection
+
+Build claims against visible, verified stock. Build handovers on the same item version and transaction rules used for desk verification.
+
+- [ ] Add reporter claim creation, own claim history and withdrawal. Enforce one active claim per reporter and item and the active-claim cap. Build scoped desk review and pickup queues with private proof and competing claims.
+- [ ] Implement handover preview and atomic pickup for a linked account or walk-in, including pickup with no prior claim. Record the operator’s ownership check, fulfill the collector’s claim, close competing claims, optionally close an eligible linked lost request, and return a receipt.
+- [ ] Implement handover history, masked receipts, wrong-collector correction, and reversal. Preserve original receipts and reconcile claim and lost-request states affected by the handover.
+- [ ] Wire reporter claim actions and desk review, pickup, receipt printing, and correction screens.
+
+Advance when a two-claimant pickup produces one current receipt and consistent claim states, a competing pickup gets a stale-state conflict, and a walk-in can collect without a claim.
+
+## 4. Deliver matching, notifications, and reporter activity
+
+Matching can start once found-item visibility, classification, and loss areas are available. Claim outcomes and pickup events can connect to the same inbox once those workflows emit events.
+
+- [ ] Implement live match suggestions and dismissals using category, original find location or whole-school coverage, and dates. Show reasons for each match. Keep staff matches scoped and include walk-ins with no email.
+- [ ] Group match email by found item and normalized recipient, recheck eligibility before sending, and suppress duplicate sends after retries, corrections, or new matching losses. Support seen-item suppression while retaining the applicable inbox entry.
+- [ ] Add reporter inbox reads and read markers, finder verification outcomes, claim outcomes, expiry notices, and reminders keyed to the lost request and its deadline. Extend worker scheduling to handle abandoned leases, pending-age checks, and visibility-dependent aggregates.
+- [ ] Implement the campus return count, reporter dashboard, and combined activity API. Wire match cards, inbox, home, and activity screens to those endpoints.
+
+Advance when two eligible losses for one recipient produce one email for the same find, a no-email walk-in has desk matches, and an extension starts a new reminder cycle.
+
+## 5. Complete desk operations and campus administration
+
+The first superadmin bootstrap and basic desk configuration can start alongside the earlier workflows. Complete the cross-workflow dashboards, search and exports once the records they depend on are available.
+
+- [ ] Add controlled first-superadmin bootstrap, operator invitations, desk assignment and revocation, user status changes, reset initiation, and session invalidation when access changes.
+- [ ] Implement reference and settings management, desk service coverage, safe deactivation of desks and labels, scoped participant flags and resolution, and campus-wide operational records.
+- [ ] Implement desk dashboards, scoped search and people views, audit history, and safe CSV exports. Add the corresponding desk and superadmin screens with scoped history, tag lookup, and printing.
+
+Advance when a superadmin can configure and delegate a desk end to end, and changing an assignment takes effect on an operator’s next request.
+
+## 6. Verify and release the MVP
+
+- [ ] Run backend tests and lint, Prisma migrations against a clean PostgreSQL instance, database-backed integration tests, and frontend lint and build. Exercise report creation through the UI and confirm persistence after refresh.
+- [ ] Run the [MVP acceptance scenarios](ARCHITECTURE.md#mvp-acceptance-and-boundaries) with active, unverified, restricted and disabled reporters, scoped operators, and a superadmin. Include direct-ID access, counts, photos and exports, deadline boundaries before workers run, stale writes, bulk verification, replay, and competing handovers.
+- [ ] Test worker timeouts, job recovery after an interrupted send, and rollback after a failed photo or area commit. Confirm held inventory remains available for authorized pickup after catalogue expiry.
+- [ ] Deploy the SPA and API behind one HTTPS origin. Configure PostgreSQL, private object storage, mail, classification, and workers. Verify provider delivery and queue monitoring in staging, restore a backup of the database and photos, and measure representative browse, queue, and search flows against the 200-concurrent-user and under-three-second page targets.
+
+The completed items reflect source inspection. Backend test execution remains pending because the local package cache lacked required dependencies and npm registry DNS resolution failed during the review.
