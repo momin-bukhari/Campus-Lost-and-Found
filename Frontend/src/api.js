@@ -68,6 +68,10 @@ export async function login(credentials) {
   })
 }
 
+export function submitAccountForm(path, body) {
+  return request(`/auth/${path}`, { method: 'POST', body })
+}
+
 export async function logout() {
   await withCookieLock(async () => {
     await request('/auth/logout', { method: 'POST', headers: csrfHeader() })

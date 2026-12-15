@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import Activity from './Activity.jsx'
+import AccountEmail from './AccountEmail.jsx'
 import Home from './Home.jsx'
 import Icon from './Icon.jsx'
 import Logo from './Logo.jsx'
@@ -14,6 +15,10 @@ const pages = {
   '/report': { title: 'Report a lost item', component: Report },
   '/activity': { title: 'My activity', component: Activity },
   '/sign-in': { title: 'Sign in', component: SignIn },
+  '/sign-up': { title: 'Create an account', component: AccountEmail },
+  '/verify-email': { title: 'Verify your email', component: AccountEmail },
+  '/forgot-password': { title: 'Request a password reset', component: AccountEmail },
+  '/reset-password': { title: 'Reset your password', component: AccountEmail },
 }
 
 function pagePath(url) {
@@ -171,10 +176,10 @@ function App() {
     }
   }, [])
 
-  if (path === '/sign-in') {
+  if (Page === SignIn || Page === AccountEmail) {
     return (
       <>
-        <SignIn search={url.search} />
+        <Page key={path} path={path} search={url.search} hash={url.hash} />
         <Navigation path={path} className="mobile-nav" />
       </>
     )

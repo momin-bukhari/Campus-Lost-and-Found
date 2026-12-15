@@ -70,10 +70,16 @@ Open [http://localhost:5173/](http://localhost:5173/). If port 5173 is occupied,
 
 Sign in as `reporter@example.test` using `DEV_REPORTER_PASSWORD` from the local environment file. Open **Report**, choose a category and area, review the draft, and submit. The wizard displays the reference returned by the API. Open **My activity** and refresh to verify that the same reference persists. **Home** shows the current active-report count and the latest personal reports.
 
+## Account email
+
+Use a verified sending domain and a Resend API key with sending access. Set `RESEND_API_KEY`, `MAIL_FROM` (for example, `Foundry <notifications@example.edu>`), and `APP_ORIGIN` in `Backend/.env`. Use the URL where recipients open Foundry, such as `http://localhost:5173` for a local browser or the site's HTTPS origin in staging. Keep the sender and origin consistent across worker instances so a retry sends the same request. [Resend sending setup](https://resend.com/docs/api-reference/emails/send-email)
+
+Start `npm run worker:email` from `Backend/` alongside the API. To check real delivery, create an account using a test mailbox, open the verification email, confirm in the browser, and sign in. Then use **Forgot password?**, open that email, set a new password, and sign in with it.
+
 ## Checks
 
 Run `npm test` and `npm run lint` from `Backend/`. The default backend tests use in-memory data. Run `npm run lint` and `npm run build` from `Frontend/`. To check the built site with the API running, run `npm run preview -- --host localhost --port 4173 --strictPort` in `Frontend/` and open [http://localhost:4173/](http://localhost:4173/).
 
-Run `npm run test:integration` from `Backend/` after `npm ci` to test lost requests against PostgreSQL 16. The command starts a temporary database on a random loopback port, applies the checked-in migrations, loads test accounts and desks, runs the API checks, and removes the container. It uses Podman when installed and otherwise uses Docker. Set `CONTAINER_ENGINE=docker` to select Docker explicitly. The database and credentials are generated for each run.
+Run `npm run test:integration` from `Backend/` after `npm ci` to test lost requests and the account email worker against PostgreSQL 16. The command starts a temporary database on a random loopback port, applies the checked-in migrations, runs the checks, and removes the container. The email tests simulate Resend, so they need no provider credentials. The command uses Podman when installed and otherwise uses Docker. Set `CONTAINER_ENGINE=docker` to select Docker explicitly.
 
-Found-item reporting, catalogue search, verified finds, claims, staff screens, and account email delivery are outside this implementation.
+Found-item reporting, catalogue search, verified finds, claims, and staff screens are outside this implementation.

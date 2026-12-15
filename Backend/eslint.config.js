@@ -16,6 +16,7 @@ export default [
         Buffer: "readonly",
         URL: "readonly",
         AbortSignal: "readonly",
+        Response: "readonly",
         fetch: "readonly",
         setTimeout: "readonly",
         clearTimeout: "readonly",

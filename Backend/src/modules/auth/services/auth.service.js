@@ -247,6 +247,7 @@ export function createAuthService({
         await tx.outboxJob.create({
           data: outboxJob({ eventKey: `auth.verify:${row.id}`, kind: "EMAIL_VERIFY", email, token, now: current }),
         });
+        return {};
       }, { isolationLevel: "Serializable" });
       throwRateLimit(result.rateLimited);
       return { accepted: true };
@@ -440,6 +441,7 @@ export function createAuthService({
           data: outboxJob({ eventKey: `auth.reset:${row.id}`, kind: "EMAIL_PASSWORD_RESET", email, token, now: current }),
         });
         await audit(tx, { actorId: user.id, subjectId: user.id, action: "auth.password.reset.request" });
+        return {};
       }, { isolationLevel: "Serializable" });
       throwRateLimit(result.rateLimited);
       return { accepted: true };

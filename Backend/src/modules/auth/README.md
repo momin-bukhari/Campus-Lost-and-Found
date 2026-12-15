@@ -39,7 +39,7 @@ Signup is limited to five attempts per IP per hour. Login is limited to 30 attem
 
 Successful signup, email verification, login success/failure/blocked attempts, logout, successful refresh, password reset/change requests and completions, refresh-token reuse, and staff unlock attempts write immutable `AuditEvent` rows. Unknown-email login failures use a random `AUTH_ATTEMPT` subject ID and retain only a hash of the normalized email. Passwords, raw auth tokens, and raw email addresses are excluded from audit details.
 
-Verification and reset messages are queued as `EMAIL_VERIFY` and `EMAIL_PASSWORD_RESET` `OutboxJob`s. The one-time token is hashed in `AccountToken`; the outbox payload also contains the raw token so a mail worker can build the link. The worker should remove or redact the token payload after delivery. This module does not send email itself, so queued tokens remain in the outbox until a worker is deployed. Deployment needs an outbox worker and a configured mail provider for delivery.
+Verification and reset messages are queued as `EMAIL_VERIFY` and `EMAIL_PASSWORD_RESET` `OutboxJob`s. `AccountToken` stores the token hash, and the queued payload supplies the token and recipient to the separate `npm run worker:email` process. The worker leases due jobs and reuses the job's event key with Resend after a timeout or restart. It retries transient failures up to three times with backoff and clears the token and recipient after a terminal outcome. Completed rows retain the provider ID. Failed rows retain a safe reason code. [Worker setup](../../../../README.md#account-email)
 
 ## Assumptions and scope
 

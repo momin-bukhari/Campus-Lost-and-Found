@@ -1,5 +1,16 @@
 import argon2 from "argon2";
+import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
+
+export function requireIntegrationDatabase() {
+  assert.equal(process.env.NODE_ENV, "test", "Run the suite with npm run test:integration");
+  assert.equal(process.env.DATABASE_URL, process.env.DIRECT_URL);
+  const database = new URL(process.env.DATABASE_URL);
+  assert.equal(database.protocol, "postgresql:");
+  assert.equal(database.hostname, "127.0.0.1");
+  assert.match(database.pathname, /^\/foundry_integration_[a-f0-9]{16}$/);
+  assert.equal(database.search, "?schema=campus");
+}
 
 export async function seedIntegrationFixtures(prisma) {
   const password = randomBytes(18).toString("hex");

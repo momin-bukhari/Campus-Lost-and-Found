@@ -89,20 +89,14 @@ export default function SignIn({ search }) {
               </div>
               <div className="auth-account-options">
                 <label><input type="checkbox" name="rememberMe" /> Keep me signed in</label>
-                <button
-                  type="button"
-                  className="text-button"
-                  onClick={() => setFeedback('Password reset email delivery is unavailable.')}
-                >
-                  Forgot password?
-                </button>
+                <a className="text-link" href="/forgot-password">Forgot password?</a>
               </div>
               <button type="submit" className="btn" disabled={restoring || submitting}>
                 {submitting ? 'Signing in…' : 'Sign in'} <Icon name="arrow" size={18} />
               </button>
               <div className="auth-connection">
-                <Icon name="shield" size={17} />
-                <span>Use your verified Foundry account.</span>
+                <a className="text-link" href="/sign-up">Create an account</a>
+                <a className="text-link" href="/verify-email">Resend verification</a>
               </div>
               <p className={feedback ? 'form-notice' : 'auth-feedback-empty'} role="status">{feedback}</p>
             </form>

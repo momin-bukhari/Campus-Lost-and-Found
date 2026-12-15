@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { after, before, describe, it } from "node:test";
-import { seedIntegrationFixtures } from "./fixtures.js";
+import { requireIntegrationDatabase, seedIntegrationFixtures } from "./fixtures.js";
 
 describe("lost requests with PostgreSQL", () => {
   let server;
@@ -11,14 +11,7 @@ describe("lost requests with PostgreSQL", () => {
   let baseUrl;
 
   before(async () => {
-    assert.equal(process.env.NODE_ENV, "test", "Run the suite with npm run test:integration");
-    assert.equal(process.env.DATABASE_URL, process.env.DIRECT_URL);
-    const database = new URL(process.env.DATABASE_URL);
-    assert.equal(database.protocol, "postgresql:");
-    assert.equal(database.hostname, "127.0.0.1");
-    assert.match(database.pathname, /^\/foundry_integration_[a-f0-9]{16}$/);
-    assert.equal(database.search, "?schema=campus");
-
+    requireIntegrationDatabase();
     ({ prisma } = await import("../../src/config/prisma.js"));
     const { createApp } = await import("../../src/app.js");
     fixtures = await seedIntegrationFixtures(prisma);
