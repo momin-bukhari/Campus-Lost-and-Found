@@ -126,9 +126,25 @@ describe("lost requests with PostgreSQL", () => {
     assert.equal((await request(`${sharedPath}/${id}`, { token: otherToken })).status, 404);
 
     const superToken = await accessToken(fixtures.superAdmin);
-    const campusDetail = await request(`/admin/lost-requests/${id}`, { token: superToken });
+    const campusDetail = await request(`/super/records/lost-requests/${id}`, { token: superToken });
     assert.equal(campusDetail.status, 200);
     assert.equal(campusDetail.body.data.id, id);
+
+    const sharedToken = await accessToken(fixtures.sharedOperator);
+    const canonicalPath = `/desks/${fixtures.sharedDesk.id}/lost-requests`;
+    const sorting = "sort=referenceNumber&direction=asc&pageSize=1";
+    const first = await request(`${canonicalPath}?${sorting}`, { token: sharedToken });
+    assert.equal(first.status, 200);
+    assert.ok(first.body.pageInfo.nextCursor);
+    const cursor = first.body.pageInfo.nextCursor;
+    const second = await request(`${canonicalPath}?${sorting}&cursor=${cursor}`, { token: sharedToken });
+    assert.equal(second.status, 200);
+    assert.deepEqual(second.body.data.map((record) => record.id), [id]);
+    assert.deepEqual(second.body.pageInfo, { total: 2, nextCursor: null });
+    const mismatched = await request(`${canonicalPath}?cursor=${cursor}`, { token: sharedToken });
+    assert.equal(mismatched.status, 422);
+    const otherCursor = await request(`/desks/${fixtures.otherDesk.id}/lost-requests?${sorting}&cursor=${cursor}`, { token: otherToken });
+    assert.deepEqual(otherCursor.body, { data: [], pageInfo: { total: 0, nextCursor: null } });
   });
 
   it("blocks unverified and disabled logins and keeps restricted reporters read-only", async () => {

@@ -45,11 +45,11 @@ export function createLostRequestRouter(service = lostRequestService, authentica
   router.post("/lost-requests/:id/extend", authenticate, reporter, requireActive, requireIdempotencyKey, validate(idParamsSchema, "params"), validate(transitionSchema), controller.extend);
   router.post("/lost-requests/:id/reopen", authenticate, reporter, requireActive, requireIdempotencyKey, validate(idParamsSchema, "params"), validate(transitionSchema), controller.reopen);
 
-  router.get("/admin/lost-requests", authenticate, superAdmin, validate(listLostRequestsQuerySchema, "query"), controller.superList);
-  router.get("/admin/lost-requests/:id", authenticate, superAdmin, validate(idParamsSchema, "params"), controller.superGet);
-  router.get("/admin/desks/:deskId/lost-requests", authenticate, staff, validate(deskIdParamsSchema, "params"), validate(listLostRequestsQuerySchema, "query"), controller.staffList);
-  router.post("/admin/desks/:deskId/lost-requests", authenticate, staff, requireActive, requireIdempotencyKey, validate(deskIdParamsSchema, "params"), validate(createStaffLostRequestSchema), controller.staffCreate);
-  router.get("/admin/desks/:deskId/lost-requests/:id", authenticate, staff, validate(deskIdAndIdParamsSchema, "params"), controller.staffGet);
+  router.get(["/super/records/lost-requests", "/admin/lost-requests"], authenticate, superAdmin, validate(listLostRequestsQuerySchema, "query"), controller.superList);
+  router.get(["/super/records/lost-requests/:id", "/admin/lost-requests/:id"], authenticate, superAdmin, validate(idParamsSchema, "params"), controller.superGet);
+  router.get(["/desks/:deskId/lost-requests", "/admin/desks/:deskId/lost-requests"], authenticate, staff, validate(deskIdParamsSchema, "params"), validate(listLostRequestsQuerySchema, "query"), controller.staffList);
+  router.post(["/desks/:deskId/lost-requests", "/admin/desks/:deskId/lost-requests"], authenticate, staff, requireActive, requireIdempotencyKey, validate(deskIdParamsSchema, "params"), validate(createStaffLostRequestSchema), controller.staffCreate);
+  router.get(["/desks/:deskId/lost-requests/:id", "/admin/desks/:deskId/lost-requests/:id"], authenticate, staff, validate(deskIdAndIdParamsSchema, "params"), controller.staffGet);
 
   return router;
 }

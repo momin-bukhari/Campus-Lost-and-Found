@@ -1,5 +1,7 @@
-import { createHash } from "node:crypto";
 import { AppError } from "../../../middleware/errors.js";
+import { replayCommand, saveCommand } from "../../../services/command-replay.js";
+import { encodeLostRequestCursor, lostRequestCursorWhere } from "../models/lost-request.cursor.js";
+import { lostRequestStaffScope, requireDeskScope } from "../models/lost-request.scope.js";
 import { lostRequestRepository } from "../models/lost-request.repository.js";
 
 const REQUEST_LIFETIME_MS = 60 * 24 * 60 * 60 * 1000;
@@ -104,34 +106,6 @@ function pagination(page, pageSize, total) {
   return { page, pageSize, total, pages: Math.ceil(total / pageSize), nextPage: page * pageSize < total ? page + 1 : null };
 }
 
-function stableStringify(value) {
-  if (value instanceof Date) return JSON.stringify(value.toISOString());
-  if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
-  if (value && typeof value === "object") {
-    return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stableStringify(value[key])}`).join(",")}}`;
-  }
-  return JSON.stringify(value);
-}
-
-function commandHash(input) {
-  return createHash("sha256").update(stableStringify(input)).digest("hex");
-}
-
-async function replayCommand(tx, actorId, route, key, input) {
-  const row = await tx.commandResult.findUnique({ where: { actorId_route_key: { actorId, route, key } } });
-  if (!row) return null;
-  if (row.requestHash !== commandHash(input)) {
-    throw new AppError(409, "IDEMPOTENCY_CONFLICT", "This idempotency key was already used with different input.");
-  }
-  return row.response;
-}
-
-function saveCommand(tx, actorId, route, key, input, response, statusCode = 200) {
-  return tx.commandResult.create({
-    data: { actorId, route, key, requestHash: commandHash(input), statusCode, response },
-  });
-}
-
 export function createLostRequestService({ db = lostRequestRepository, now = () => new Date() } = {}) {
   async function validateReferences(tx, { categoryId, areas, approximateLoss }) {
     assertFutureOrNow(approximateLoss, "approximateLoss", now());
@@ -166,38 +140,6 @@ export function createLostRequestService({ db = lostRequestRepository, now = () 
     };
   }
 
-  async function requireDeskScope(tx, user, deskId) {
-    const desk = await tx.desk.findUnique({ where: { id: deskId }, select: { id: true, isActive: true, locationId: true, schoolId: true } });
-    if (!desk || (!desk.isActive && user.role !== "SUPER_ADMIN")) {
-      throw new AppError(404, "NOT_FOUND", "The requested desk was not found.");
-    }
-    if (user.role === "SUPER_ADMIN") return desk;
-    const assignment = await tx.deskAssignment.findUnique({ where: { deskId_userId: { deskId, userId: user.id } }, select: { removedAt: true } });
-    if (!assignment || assignment.removedAt) throw new AppError(404, "NOT_FOUND", "The requested desk was not found.");
-    return desk;
-  }
-
-  async function staffScopeWhere(tx, user, deskId) {
-    if (user.role === "SUPER_ADMIN" && !deskId) return {};
-    const desk = await requireDeskScope(tx, user, deskId);
-    const pickupLocation = await tx.location.findUnique({ where: { id: desk.locationId }, select: { schoolId: true, isActive: true } });
-    const served = await tx.deskServiceLocation.findMany({
-      where: { deskId, removedAt: null, location: { isActive: true } },
-      select: { locationId: true, location: { select: { schoolId: true } } },
-    });
-    const locationIds = [...new Set([...(pickupLocation?.isActive ? [desk.locationId] : []), ...served.map((entry) => entry.locationId)])];
-    const schoolIds = [...new Set([...(pickupLocation?.isActive ? [pickupLocation.schoolId] : []), ...served.map((entry) => entry.location?.schoolId)].filter(Boolean))];
-    return {
-      OR: [
-        { filedAtDeskId: deskId },
-        { areas: { some: { removedAt: null, OR: [
-          { locationId: { in: locationIds } },
-          ...(schoolIds.length ? [{ schoolId: { in: schoolIds } }] : []),
-        ] } } },
-      ],
-    };
-  }
-
   async function loadForOwner(id, userId) {
     const record = await db.lostRequest.findUnique({ where: { id }, include: includeRequest });
     if (!record || record.requesterId !== userId) throw new AppError(404, "NOT_FOUND", "Lost request was not found.");
@@ -224,55 +166,62 @@ export function createLostRequestService({ db = lostRequestRepository, now = () 
 
   async function list({ user, query, staff = false, deskId = null }) {
     const current = now();
-    const scope = staff ? await db.$transaction((tx) => staffScopeWhere(tx, user, deskId)) : {};
-    let locationFilter = null;
-    if (query.categoryId) {
-      const category = await db.category.findUnique({ where: { id: query.categoryId }, select: { id: true } });
-      if (!category) invalidReference("categoryId", "The category does not exist.");
-    }
-    if (query.locationId) {
-      locationFilter = await db.location.findUnique({ where: { id: query.locationId }, select: { id: true, schoolId: true } });
-      if (!locationFilter) invalidReference("locationId", "The location does not exist.");
-    }
-    if (query.requesterId) {
-      if (!staff) throw new AppError(422, "VALIDATION_ERROR", "Request validation failed.", [{ path: "requesterId", message: "Only staff may filter by reporter account." }]);
-      const requester = await db.user.findUnique({ where: { id: query.requesterId }, select: { id: true } });
-      if (!requester) invalidReference("requesterId", "The reporter account does not exist.");
-    }
-    const where = { AND: [
-      scope,
-      ...(staff ? [] : [{ requesterId: user.id }]),
-      ...(query.status ? [statusWhere(query.status, current)] : []),
-      ...(query.categoryId ? [{ categoryId: query.categoryId }] : []),
-      ...(query.requesterId ? [{ requesterId: query.requesterId }] : []),
-      ...(locationFilter ? [{ areas: { some: { removedAt: null, OR: [
-        { locationId: locationFilter.id },
-        ...(locationFilter.schoolId ? [{ schoolId: locationFilter.schoolId }] : []),
-      ] } } }] : []),
-      ...(query.reference ? [{ referenceNumber: parseReference(query.reference) }] : []),
-      ...((query.from || query.to) ? [{ createdAt: { ...(query.from ? { gte: query.from } : {}), ...(query.to ? { lte: query.to } : {}) } }] : []),
-    ] };
-    const [records, total] = await Promise.all([
-      db.lostRequest.findMany({
-        where,
-        include: { ...includeRequest, ...(staff ? { requester: { select: { id: true, name: true, email: true } } } : {}) },
-        orderBy: { [query.sort]: query.direction },
-        skip: (query.page - 1) * query.pageSize,
-        take: query.pageSize,
-      }),
-      db.lostRequest.count({ where }),
-    ]);
-    return {
-      data: records.map((record) => toPublicLostRequest(record, { staff, now: current })),
-      pageInfo: pagination(query.page, query.pageSize, total),
-    };
+    return db.$transaction(async (tx) => {
+      const scope = staff ? await lostRequestStaffScope(tx, user, deskId) : {};
+      let locationFilter = null;
+      if (query.categoryId) {
+        const category = await tx.category.findUnique({ where: { id: query.categoryId }, select: { id: true } });
+        if (!category) invalidReference("categoryId", "The category does not exist.");
+      }
+      if (query.locationId) {
+        locationFilter = await tx.location.findUnique({ where: { id: query.locationId }, select: { id: true, schoolId: true } });
+        if (!locationFilter) invalidReference("locationId", "The location does not exist.");
+      }
+      if (query.requesterId) {
+        if (!staff) throw new AppError(422, "VALIDATION_ERROR", "Request validation failed.", [{ path: "requesterId", message: "Only staff may filter by reporter account." }]);
+        const requester = await tx.user.findUnique({ where: { id: query.requesterId }, select: { id: true } });
+        if (!requester) invalidReference("requesterId", "The reporter account does not exist.");
+      }
+      const where = { AND: [
+        scope,
+        ...(staff ? [] : [{ requesterId: user.id }]),
+        ...(query.status ? [statusWhere(query.status, current)] : []),
+        ...(query.categoryId ? [{ categoryId: query.categoryId }] : []),
+        ...(query.requesterId ? [{ requesterId: query.requesterId }] : []),
+        ...(locationFilter ? [{ areas: { some: { removedAt: null, OR: [
+          { locationId: locationFilter.id },
+          ...(locationFilter.schoolId ? [{ schoolId: locationFilter.schoolId }] : []),
+        ] } } }] : []),
+        ...(query.reference ? [{ referenceNumber: parseReference(query.reference) }] : []),
+        ...((query.from || query.to) ? [{ createdAt: { ...(query.from ? { gte: query.from } : {}), ...(query.to ? { lte: query.to } : {}) } }] : []),
+      ] };
+      const { page = 1, pageSize = 20 } = query;
+      const cursorWhere = lostRequestCursorWhere(query);
+      const [records, total] = await Promise.all([
+        tx.lostRequest.findMany({
+          where: { AND: [where, cursorWhere] },
+          include: { ...includeRequest, ...(staff ? { requester: { select: { id: true, name: true, email: true } } } : {}) },
+          orderBy: [{ [query.sort]: query.direction }, { id: query.direction }],
+          skip: query.cursor ? 0 : (page - 1) * pageSize,
+          take: pageSize + 1,
+        }),
+        tx.lostRequest.count({ where }),
+      ]);
+      return {
+        data: records.slice(0, pageSize).map((record) => toPublicLostRequest(record, { staff, now: current })),
+        pageInfo: {
+          ...(query.cursor ? { total } : pagination(page, pageSize, total)),
+          nextCursor: records.length > pageSize ? encodeLostRequestCursor(records[pageSize - 1], query) : null,
+        },
+      };
+    }, { isolationLevel: "RepeatableRead" });
   }
 
   async function create({ user, input, key, staff = false, deskId = null }) {
     const current = now();
     const route = staff ? `POST:/admin/desks/${deskId}/lost-requests` : "POST:/lost-requests";
     const result = await db.$transaction(async (tx) => {
-      if (staff) await requireDeskScope(tx, user, deskId);
+      if (staff) await requireDeskScope(tx, user, deskId, { write: true });
       const cached = await replayCommand(tx, user.id, route, key, input);
       if (cached) return { cached };
       const requesterId = staff ? input.requesterId ?? null : user.id;
@@ -408,11 +357,13 @@ export function createLostRequestService({ db = lostRequestRepository, now = () 
   }
 
   async function getStaff({ user, id, deskId = null }) {
-    const scope = await db.$transaction((tx) => staffScopeWhere(tx, user, deskId));
-    const record = await db.lostRequest.findFirst({
-      where: { id, ...scope },
-      include: { ...includeRequest, requester: { select: { id: true, name: true, email: true } } },
-    });
+    const record = await db.$transaction(async (tx) => {
+      const scope = await lostRequestStaffScope(tx, user, deskId);
+      return tx.lostRequest.findFirst({
+        where: { id, ...scope },
+        include: { ...includeRequest, requester: { select: { id: true, name: true, email: true } } },
+      });
+    }, { isolationLevel: "RepeatableRead" });
     if (!record) throw new AppError(404, "NOT_FOUND", "Lost request was not found.");
     return toPublicLostRequest(record, { staff: true, now: now() });
   }

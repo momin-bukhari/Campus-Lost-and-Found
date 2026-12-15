@@ -71,11 +71,14 @@ export function createLostRequestMemoryDb(seed = {}, getNow = () => new Date()) 
       findMany: async (args = {}) => {
         let result = tables[model].filter((candidate) => matches(candidate, args.where, tables));
         if (args.orderBy) {
-          const [field, direction] = Object.entries(args.orderBy)[0];
+          const ordering = [args.orderBy].flat().flatMap(Object.entries);
           result = result.slice().sort((left, right) => {
-            const a = left[field] instanceof Date ? left[field].getTime() : left[field];
-            const b = right[field] instanceof Date ? right[field].getTime() : right[field];
-            return (a < b ? -1 : a > b ? 1 : 0) * (direction === "desc" ? -1 : 1);
+            for (const [field, direction] of ordering) {
+              const a = left[field] instanceof Date ? left[field].getTime() : left[field];
+              const b = right[field] instanceof Date ? right[field].getTime() : right[field];
+              if (a !== b) return (a < b ? -1 : 1) * (direction === "desc" ? -1 : 1);
+            }
+            return 0;
           });
         }
         result = result.slice(args.skip ?? 0, (args.skip ?? 0) + (args.take ?? result.length));

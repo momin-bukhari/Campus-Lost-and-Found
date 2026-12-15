@@ -30,7 +30,8 @@ export function createLostRequestController(service = lostRequestService) {
       res.status(200).json({ data });
     },
     staffList: async (req, res) => {
-      const data = await service.listStaff(req.user, req.validatedQuery, req.params.deskId);
+      const pageSize = req.path.startsWith("/desks/") ? 25 : 20;
+      const data = await service.listStaff(req.user, { pageSize, ...req.validatedQuery }, req.params.deskId);
       res.status(200).json(data);
     },
     staffGet: async (req, res) => {

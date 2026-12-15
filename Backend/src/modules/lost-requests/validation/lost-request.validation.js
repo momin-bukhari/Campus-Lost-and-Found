@@ -63,8 +63,9 @@ export const lostRequestFilters = {
 };
 
 export const listLostRequestsQuerySchema = z.object({
-  page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  page: z.coerce.number().int().min(1).max(Math.floor(2_147_483_647 / 100)).optional(),
+  pageSize: z.coerce.number().int().min(1).max(100).optional(),
+  cursor: z.string().min(1).max(256).regex(/^[A-Za-z0-9_-]+$/).optional(),
   status: z.enum(lostRequestFilters.status).optional(),
   categoryId: uuid.optional(),
   locationId: uuid.optional(),
@@ -75,6 +76,9 @@ export const listLostRequestsQuerySchema = z.object({
   sort: z.enum(lostRequestFilters.sort).default("createdAt"),
   direction: z.enum(lostRequestFilters.direction).default("desc"),
 }).strict().superRefine((query, context) => {
+  if (query.page !== undefined && query.cursor) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["cursor"], message: "Use either page or cursor." });
+  }
   if (query.from && query.to && query.from > query.to) {
     context.addIssue({ code: z.ZodIssueCode.custom, path: ["from"], message: "from must be no later than to." });
   }
