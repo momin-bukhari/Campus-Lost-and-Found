@@ -15,7 +15,7 @@ The MVP is complete when a reporter can verify their email, file or discover a r
 
 Start here. Email delivery and private uploads can be developed independently once a local PostgreSQL test environment is available.
 
-- [ ] Add a repeatable PostgreSQL integration environment that applies the checked-in migrations and seeds reporters in different account states, operators with overlapping and disjoint assignments, a superadmin, and a shared desk with no school affiliation.
+- [x] Add a repeatable PostgreSQL integration environment that applies the checked-in migrations and seeds reporters in different account states, operators with overlapping and disjoint assignments, a superadmin, and a shared desk with no school affiliation. Run `npm run test:integration` from `Backend/` to check lost-request persistence, replay, stale edits, and desk scope through the API. [Integration suite](tests/integration/lost-requests.js)
 - [ ] Reuse the existing authorization and lost-request scoping rules for new endpoints. Apply object scope to lists, counts, direct reads, photos and exports. Reuse transactional command replay, optimistic checks, and audit writes for new workflow commands.
 - [ ] Resolve the API differences before wiring more screens. Decide how to adopt the contract’s `/desks` and `/super` paths and cursor pagination while preserving current `/admin` lost-request callers and page-based client requests. Align reporter session expiry with the documented inactivity policy or update the contract to reflect the agreed limit.
 - [ ] Build the PostgreSQL outbox worker and connect a mail provider. Deliver signup verification and password resets with leased jobs, retries, stable delivery keys, and token payload redaction after sending. Wire signup, verification, reset, and staff unlock into the frontend.
@@ -75,4 +75,4 @@ Advance when a superadmin can configure and delegate a desk end to end, and chan
 - [ ] Test worker timeouts, job recovery after an interrupted send, and rollback after a failed photo or area commit. Confirm held inventory remains available for authorized pickup after catalogue expiry.
 - [ ] Deploy the SPA and API behind one HTTPS origin. Configure PostgreSQL, private object storage, mail, classification, and workers. Verify provider delivery and queue monitoring in staging, restore a backup of the database and photos, and measure representative browse, queue, and search flows against the 200-concurrent-user and under-three-second page targets.
 
-The completed items reflect source inspection. Backend test execution remains pending because the local package cache lacked required dependencies and npm registry DNS resolution failed during the review.
+The backend unit tests, lint, and lost-request integration suite have passed. Both migrations applied to a fresh PostgreSQL 16 database during integration verification.

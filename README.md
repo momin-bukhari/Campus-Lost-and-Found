@@ -72,6 +72,8 @@ Sign in as `reporter@example.test` using `DEV_REPORTER_PASSWORD` from the local 
 
 ## Checks
 
-Run `npm test` and `npm run lint` from `Backend/`. The backend automated tests use in-memory data. Run `npm run lint` and `npm run build` from `Frontend/`. To check the built site with the API running, run `npm run preview -- --host localhost --port 4173 --strictPort` in `Frontend/` and open [http://localhost:4173/](http://localhost:4173/).
+Run `npm test` and `npm run lint` from `Backend/`. The default backend tests use in-memory data. Run `npm run lint` and `npm run build` from `Frontend/`. To check the built site with the API running, run `npm run preview -- --host localhost --port 4173 --strictPort` in `Frontend/` and open [http://localhost:4173/](http://localhost:4173/).
+
+Run `npm run test:integration` from `Backend/` after `npm ci` to test lost requests against PostgreSQL 16. The command starts a temporary database on a random loopback port, applies the checked-in migrations, loads test accounts and desks, runs the API checks, and removes the container. It uses Podman when installed and otherwise uses Docker. Set `CONTAINER_ENGINE=docker` to select Docker explicitly. The database and credentials are generated for each run.
 
 Found-item reporting, catalogue search, verified finds, claims, staff screens, and account email delivery are outside this implementation.
