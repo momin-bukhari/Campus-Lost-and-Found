@@ -154,4 +154,42 @@ describe("auth module without a database", () => {
       await new Promise((resolve, reject) => roleServer.close((error) => error ? reject(error) : resolve()));
     }
   });
+
+  it("keeps an active reporter signed in past the original deadline and expires idle sessions", async () => {
+    const sessionDb = createAuthMemoryDb();
+    let clock = new Date("2026-12-15T00:00:00Z");
+    const auth = createAuthService({ db: sessionDb, passwordHasher, now: () => clock, secret: () => TEST_SECRET });
+    const credentials = { email: "session-reporter@example.test", password: "test password", rememberMe: true };
+    const account = await sessionDb.user.create({ data: { email: credentials.email, role: "REPORTER", status: "ACTIVE", passwordHash: await passwordHasher.hash(credentials.password) } });
+    await sessionDb.user.update({ where: { id: account.id }, data: { emailVerifiedAt: clock } });
+    const initial = await auth.login(credentials);
+    clock = new Date("2026-12-15T07:00:00Z");
+    const active = await auth.refresh(initial.refreshToken, "test", { humanActivity: true });
+    assert.equal(active.sessionExpiresAt, "2026-12-15T15:00:00.000Z");
+    clock = new Date("2026-12-15T08:00:00Z");
+    const background = await auth.refresh(active.refreshToken);
+    assert.equal(background.sessionExpiresAt, active.sessionExpiresAt);
+    clock = new Date("2026-12-15T15:00:00Z");
+    await assert.rejects(auth.refresh(background.refreshToken, "test", { humanActivity: true }), { code: "SESSION_EXPIRED" });
+  });
+
+  it("locks a staff session on idle, unlocks with a password and preserves the absolute deadline", async () => {
+    const sessionDb = createAuthMemoryDb();
+    let clock = new Date("2026-12-15T00:00:00Z");
+    const auth = createAuthService({ db: sessionDb, passwordHasher, now: () => clock, secret: () => TEST_SECRET });
+    const credentials = { email: "session-staff@example.test", password: "test password" };
+    const account = await sessionDb.user.create({ data: { email: credentials.email, role: "DESK_OPERATOR", status: "ACTIVE", passwordHash: await passwordHasher.hash(credentials.password) } });
+    await sessionDb.user.update({ where: { id: account.id }, data: { emailVerifiedAt: clock } });
+    const initial = await auth.login(credentials);
+    clock = new Date("2026-12-15T00:15:00Z");
+    const locked = await auth.refresh(initial.refreshToken, "test", { humanActivity: true });
+    assert.equal(locked.sessionLocked, true);
+    await assert.rejects(auth.authenticate(locked.accessToken), { code: "SESSION_LOCKED" });
+    const actor = await auth.authenticate(locked.accessToken, { allowLocked: true });
+    await assert.rejects(auth.unlock(actor, actor.familyId, "wrong"), { code: "INVALID_CREDENTIALS" });
+    assert.deepEqual(await auth.unlock(actor, actor.familyId, credentials.password), { unlocked: true });
+    assert.equal((await auth.authenticate(locked.accessToken)).sessionLocked, false);
+    clock = new Date("2026-12-15T08:00:00Z");
+    await assert.rejects(auth.refresh(locked.refreshToken), { code: "SESSION_EXPIRED" });
+  });
 });

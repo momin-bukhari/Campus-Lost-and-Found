@@ -124,10 +124,10 @@ async function recordLoginFailure(tx, user, email, now) {
   return blockedUntil ? { code: "ACCOUNT_LOCKED", message: "Too many failed attempts. Try again in 15 minutes.", retryAfterSeconds: 15 * 60 } : null;
 }
 
-function assertActiveFamily(family, now) {
-  if (!family || !family.absoluteExpiresAt || family.absoluteExpiresAt <= now) {
-    throw new AppError(401, "SESSION_EXPIRED", "Your session has expired. Please sign in again.");
-  }
+function sessionDeadline(family, role) {
+  return role === "REPORTER"
+    ? new Date(family.lastActivityAt.getTime() + SESSION_MS)
+    : family.absoluteExpiresAt;
 }
 
 function accessToken(user, familyId, secret, now) {
@@ -304,7 +304,7 @@ export function createAuthService({
             userId: user.id,
             createdAt: current,
             lastActivityAt: current,
-            absoluteExpiresAt: expiresAt,
+            absoluteExpiresAt: user.role === "REPORTER" ? null : expiresAt,
           },
         });
         await tx.refreshToken.create({
@@ -338,20 +338,17 @@ export function createAuthService({
           await audit(tx, { subjectId: row.userId, action: "auth.refresh.reuse", details: { familyId: row.familyId } });
           return { error: "SESSION_REVOKED" };
         }
-        assertActiveFamily(row.family, current);
-        if (row.expiresAt <= current || row.user.status === "DISABLED") {
+        const isStaff = row.user.role !== "REPORTER";
+        const deadline = sessionDeadline(row.family, row.user.role);
+        if (!deadline || deadline <= current || (isStaff && row.expiresAt <= current) || row.user.status === "DISABLED") {
           await tx.refreshToken.update({ where: { id: row.id }, data: { revokedAt: current } });
           return { error: "SESSION_EXPIRED" };
         }
         if (!row.user.emailVerifiedAt) throw new AppError(403, "EMAIL_NOT_VERIFIED", "Verify your email before continuing.");
 
-        const isStaff = row.user.role === "DESK_OPERATOR" || row.user.role === "SUPER_ADMIN";
         const idle = current.getTime() - row.family.lastActivityAt.getTime();
         const locked = isStaff && (row.family.lockedAt || idle >= STAFF_IDLE_MS);
-        if (!isStaff && idle >= SESSION_MS) {
-          await tx.refreshToken.updateMany({ where: { familyId: row.familyId, userId: row.userId }, data: { revokedAt: current } });
-          return { error: "SESSION_EXPIRED" };
-        }
+        const expiresAt = !isStaff && humanActivity ? new Date(current.getTime() + SESSION_MS) : deadline;
         const limited = await enforceWindow(tx, makeRateKey("refresh-ip", ip), {
           limit: 120, windowMs: 15 * 60 * 1000, now: current, message: "Too many session refreshes.",
         });
@@ -364,7 +361,7 @@ export function createAuthService({
             userId: row.userId,
             familyId: row.familyId,
             tokenHash: hashOpaqueToken(nextToken),
-            expiresAt: row.family.absoluteExpiresAt,
+            expiresAt,
           },
         });
         if (!locked && humanActivity) {
@@ -385,7 +382,7 @@ export function createAuthService({
           refreshToken: nextToken,
           csrfToken: createCsrfToken(),
           expiresIn: ACCESS_SECONDS,
-          sessionExpiresAt: row.family.absoluteExpiresAt.toISOString(),
+          sessionExpiresAt: expiresAt.toISOString(),
           sessionLocked: Boolean(locked),
           rememberMe,
         };
@@ -534,17 +531,19 @@ export function createAuthService({
             familyId: claims.fid,
             revokedAt: null,
             rotatedAt: null,
-            expiresAt: { gt: now() },
           },
-          select: { id: true },
+          select: { expiresAt: true },
         }),
       ]);
       const current = now();
       if (!user || user.status === "DISABLED" || !user.emailVerifiedAt || user.authVersion !== claims.av || !family || !activeRefresh) {
         throw new AppError(401, "SESSION_INVALID", "Your session is no longer valid. Please sign in again.");
       }
-      assertActiveFamily(family, current);
-      const isStaff = user.role === "DESK_OPERATOR" || user.role === "SUPER_ADMIN";
+      const isStaff = user.role !== "REPORTER";
+      const deadline = sessionDeadline(family, user.role);
+      if (!deadline || deadline <= current || (isStaff && activeRefresh.expiresAt <= current)) {
+        throw new AppError(401, "SESSION_EXPIRED", "Your session has expired. Please sign in again.");
+      }
       const idle = current.getTime() - family.lastActivityAt.getTime();
       let locked = Boolean(family.lockedAt);
       if (isStaff && idle >= STAFF_IDLE_MS && !locked) {
@@ -554,11 +553,10 @@ export function createAuthService({
         });
         locked = true;
       }
-      if (!isStaff && idle >= SESSION_MS) throw new AppError(401, "SESSION_EXPIRED", "Your session has expired. Please sign in again.");
       if (locked && !allowLocked) throw new AppError(401, "SESSION_LOCKED", "Your staff session is locked. Unlock it to continue.");
       if (humanActivity && !locked) {
-        await db.sessionFamily.update({
-          where: { id_userId: { id: claims.fid, userId: claims.sub } },
+        await db.sessionFamily.updateMany({
+          where: { id: claims.fid, userId: claims.sub, lastActivityAt: { lt: current }, lockedAt: null },
           data: { lastActivityAt: current },
         });
       }

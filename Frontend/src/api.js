@@ -80,7 +80,7 @@ export async function logout() {
   })
 }
 
-function refreshSession() {
+function refreshSession(humanActivity = false) {
   if (!refreshing) {
     const version = logoutVersion
     refreshing = withCookieLock(async () => {
@@ -91,7 +91,9 @@ function refreshSession() {
         return null
       }
       try {
-        const { data } = await request('/auth/refresh', { method: 'POST', headers })
+        const { data } = await request('/auth/refresh', {
+          method: 'POST', headers: humanActivity ? { ...headers, 'X-Human-Activity': 'true' } : headers,
+        })
         if (version !== logoutVersion) return null
         session = data
         return data
@@ -110,8 +112,21 @@ function refreshSession() {
 export async function restoreUser() {
   const restored = await refreshSession()
   if (!restored) return null
+  if (restored.sessionLocked) return { ...restored.user, sessionLocked: true }
   const { data } = await authenticatedRequest('/me')
   return data
+}
+
+export async function recordActivity() {
+  if (!session || session.sessionLocked) return session
+  // An in-flight background refresh cannot record the current human action.
+  if (refreshing) await refreshing
+  return session ? refreshSession(true) : null
+}
+
+export async function unlockSession(password) {
+  await authenticatedRequest('/auth/unlock', { method: 'POST', body: { password } })
+  if (session) session.sessionLocked = false
 }
 
 export async function authenticatedRequest(path, options = {}) {

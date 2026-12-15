@@ -6,6 +6,7 @@ import Icon from './Icon.jsx'
 import Logo from './Logo.jsx'
 import Report from './Report.jsx'
 import SignIn from './SignIn.jsx'
+import StaffUnlock from './StaffUnlock.jsx'
 import { useSession } from './session.js'
 import { navigate, usePageUrl } from './navigation.js'
 import './App.css'
@@ -145,11 +146,12 @@ function StudentShell({ path, children }) {
 }
 
 function App() {
+  const { locked } = useSession()
   const url = usePageUrl()
   const path = pagePath(url)
   const page = pages[path]
   const Page = page?.component
-  const title = page?.title ?? 'Page unavailable'
+  const title = locked ? 'Unlock staff session' : page?.title ?? 'Page unavailable'
   const previousSection = useRef(path + url.hash)
 
   useEffect(() => {
@@ -175,6 +177,8 @@ function App() {
       document.removeEventListener('click', followPageLink)
     }
   }, [])
+
+  if (locked) return <StaffUnlock />
 
   if (Page === SignIn || Page === AccountEmail) {
     return (
