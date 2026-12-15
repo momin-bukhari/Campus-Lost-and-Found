@@ -3,6 +3,12 @@ import { z } from "zod";
 const uuid = z.string().uuid();
 const dateTime = z.string().datetime({ offset: true }).transform((value) => new Date(value));
 const maybeText = (max) => z.string().trim().max(max).nullable().optional();
+const newPhoto = z.object({ handle: uuid }).strict();
+const keptPhoto = z.object({ id: uuid }).strict();
+const photoList = (entry) => z.array(entry).max(3).refine((photos) => {
+  const keys = photos.map((photo) => photo.id ? `id:${photo.id}` : `handle:${photo.handle}`);
+  return keys.length === new Set(keys).size;
+}, "Each photo can appear only once.").optional();
 const areaSchema = z.object({
   schoolId: uuid.optional(),
   locationId: uuid.optional(),
@@ -19,6 +25,7 @@ const commonFields = {
   description: maybeText(500),
   proofDetail: maybeText(300),
   approximateLoss: dateTime.nullable().optional(),
+  photos: photoList(newPhoto),
 };
 
 export const createLostRequestSchema = z.object(commonFields).strict();
@@ -44,6 +51,7 @@ export const updateLostRequestSchema = z.object({
   description: maybeText(500),
   proofDetail: maybeText(300),
   approximateLoss: dateTime.nullable().optional(),
+  photos: photoList(z.union([newPhoto, keptPhoto])),
   expectedUpdatedAt: dateTime,
 }).strict().refine((value) => Object.keys(value).some((key) => key !== "expectedUpdatedAt"), {
   message: "At least one editable field is required.",

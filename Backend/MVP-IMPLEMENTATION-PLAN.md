@@ -16,12 +16,12 @@ The MVP is complete when a reporter can verify their email, file or discover a r
 Start here. Email delivery and private uploads can be developed independently once a local PostgreSQL test environment is available.
 
 - [x] Add a repeatable PostgreSQL integration environment that applies the checked-in migrations and seeds reporters in different account states, operators with overlapping and disjoint assignments, a superadmin, and a shared desk with no school affiliation. Run `npm run test:integration` from `Backend/` to check lost-request persistence, replay, stale edits, and desk scope through the API. [Integration suite](tests/integration/lost-requests.js)
-- [ ] Reuse the existing authorization and lost-request scoping rules for new endpoints. Apply object scope to lists, counts, direct reads, photos and exports. Reuse transactional command replay, optimistic checks, and audit writes for new workflow commands.
+- [x] Reuse authorization and desk scope for lost-request lists, counts, direct reads, and private photos. Share command replay and keep photo writes with the report's optimistic check and audit. Apply the same scope to exports when they ship in Step 5.
 - [x] Expose lost requests through the `/desks` and `/super` paths with cursor pagination and preserve the existing `/admin` routes and numbered pages. Expire reporter sessions after eight hours of inactivity and staff sessions eight hours after sign-in.
 - [x] Build the PostgreSQL outbox worker with Resend, leased jobs, retries, stable delivery keys, and token payload redaction. Wire signup, verification, and password reset into the frontend. [Worker setup](../README.md#account-email)
 - [x] Wire staff unlock into the frontend and verify password unlock from a locked session in Chrome.
 - [ ] Verify delivery to a test mailbox using the configured provider.
-- [ ] Implement authenticated staging uploads and photo reads. Validate and sanitize images, create thumbnails, store bytes privately, bind handles to uploader and purpose, consume handles in the report transaction, and clean up expired staging objects. Enforce parent record access when serving each photo.
+- [x] Implement authenticated staging and parent-scoped photo reads. Sanitize and store images privately, expire uploader- and purpose-bound handles, and consume them atomically in lost-request writes. Verify ownership, scope, expiry, replay, and rollback against PostgreSQL. [Storage and cleanup](../README.md#private-photos)
 
 Advance when signup and password reset messages reach a test mailbox, migrations apply to a clean database, and staged photos pass ownership, expiry, and rollback checks.
 
@@ -29,7 +29,7 @@ Advance when signup and password reset messages reach a test mailbox, migrations
 
 Build the found-item data path on top of uploads. Catalogue and desk screens can share the same item states and use their respective read projections.
 
-- [ ] Finish lost-request photos and editing, duplicate warnings, owner-safe history and allowed actions. Add desk notes and close-on-behalf. Keep expiry enforcement at request time and add a scheduled sweep to persist expired rows.
+- [ ] Connect lost-request photo uploads and editing to the reporter screens. Add duplicate warnings, owner-safe history, allowed actions, desk notes, and close-on-behalf. Keep expiry enforcement at request time and add a scheduled sweep to persist expired rows.
 - [ ] Implement exact-email account lookup for desk filing and pickup. Return a minimal account card, record the lookup, and keep unlinked walk-in details on their report.
 - [ ] Implement reporter found-item filing, own list/detail, pre-verification edit and withdrawal. Support in-place finds and pending drop-offs, require a photo, preserve original find location separately from custody desk, and queue classification on intake.
 - [ ] Implement desk direct receipt and on-behalf filing, pending and inventory queues, single and bulk verification, physical tags and shelf text, notes, sightings, move-to-desk, missing and recovery checks, relisting, and duplicate merges. Persist verification outcomes with item versions and audit history.

@@ -12,7 +12,7 @@ export function requireIntegrationDatabase() {
   assert.equal(database.search, "?schema=campus");
 }
 
-export async function seedIntegrationFixtures(prisma) {
+export async function seedIntegrationFixtures(prisma, namespace = "") {
   const password = randomBytes(18).toString("hex");
   const passwordHash = await argon2.hash(password, { type: argon2.argon2id });
   const verifiedAt = new Date();
@@ -20,7 +20,7 @@ export async function seedIntegrationFixtures(prisma) {
   return prisma.$transaction(async (db) => {
     function createUser(name, role, status = "ACTIVE", emailVerifiedAt = verifiedAt) {
       return db.user.create({
-        data: { name, email: `${name.toLowerCase()}@example.test`, passwordHash, role, status, emailVerifiedAt },
+        data: { name, email: `${namespace}${name.toLowerCase()}@example.test`, passwordHash, role, status, emailVerifiedAt },
         select: { id: true, email: true },
       });
     }
@@ -34,8 +34,8 @@ export async function seedIntegrationFixtures(prisma) {
     const otherOperator = await createUser("Other", "DESK_OPERATOR");
     const superAdmin = await createUser("Superadmin", "SUPER_ADMIN");
 
-    const category = await db.category.create({ data: { name: "Keys" } });
-    const school = await db.school.create({ data: { name: "Engineering" } });
+    const category = await db.category.create({ data: { name: `${namespace}Keys` } });
+    const school = await db.school.create({ data: { name: `${namespace}Engineering` } });
     const lossLocation = await db.location.create({ data: { name: "Workshop", schoolId: school.id } });
     const library = await db.location.create({ data: { name: "Campus Library" } });
     const hall = await db.location.create({ data: { name: "Engineering Hall", schoolId: school.id } });

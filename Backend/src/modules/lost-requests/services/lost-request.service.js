@@ -1,13 +1,15 @@
 import { AppError } from "../../../middleware/errors.js";
-import { replayCommand, saveCommand } from "../../../services/command-replay.js";
+import { replayCommand, runSerializableCommand, saveCommand } from "../../../services/command-replay.js";
 import { encodeLostRequestCursor, lostRequestCursorWhere } from "../models/lost-request.cursor.js";
 import { lostRequestStaffScope, requireDeskScope } from "../models/lost-request.scope.js";
 import { lostRequestRepository } from "../models/lost-request.repository.js";
+import { replaceLostRequestPhotos } from "./lost-request.photos.js";
 
 const REQUEST_LIFETIME_MS = 60 * 24 * 60 * 60 * 1000;
 const OPEN_LIMIT = 10;
 const includeRequest = {
   category: { select: { id: true, name: true, icon: true } },
+  photos: { where: { removedAt: null }, orderBy: { slot: "asc" }, select: { id: true, slot: true } },
   areas: {
     where: { removedAt: null },
     include: {
@@ -25,7 +27,7 @@ export const LOST_REQUEST_TRANSITIONS = Object.freeze({
   REOPEN: Object.freeze({ from: ["EXPIRED", "CLOSED_NOT_NEEDED"], to: "OPEN" }),
 });
 
-export function toPublicLostRequest(record, { staff = false, now = new Date() } = {}) {
+export function toPublicLostRequest(record, { staff = false, deskId = null, now = new Date() } = {}) {
   const status = record.status === "OPEN" && record.expiresAt <= now ? "EXPIRED" : record.status;
   return {
     id: record.id,
@@ -42,6 +44,11 @@ export function toPublicLostRequest(record, { staff = false, now = new Date() } 
     expiresAt: record.expiresAt,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
+    photos: (record.photos ?? []).map(({ id, slot }) => {
+      const path = `/api/v1/photos/${id}`;
+      const scope = deskId ? `&deskId=${deskId}` : "";
+      return { id, slot, url: `${path}?size=full${scope}`, thumbnailUrl: `${path}?size=thumb${scope}` };
+    }),
     areas: (record.areas ?? []).filter((area) => !area.removedAt).map((area) => ({
       id: area.id,
       schoolId: area.schoolId,
@@ -208,7 +215,7 @@ export function createLostRequestService({ db = lostRequestRepository, now = () 
         tx.lostRequest.count({ where }),
       ]);
       return {
-        data: records.slice(0, pageSize).map((record) => toPublicLostRequest(record, { staff, now: current })),
+        data: records.slice(0, pageSize).map((record) => toPublicLostRequest(record, { staff, deskId, now: current })),
         pageInfo: {
           ...(query.cursor ? { total } : pagination(page, pageSize, total)),
           nextCursor: records.length > pageSize ? encodeLostRequestCursor(records[pageSize - 1], query) : null,
@@ -220,7 +227,7 @@ export function createLostRequestService({ db = lostRequestRepository, now = () 
   async function create({ user, input, key, staff = false, deskId = null }) {
     const current = now();
     const route = staff ? `POST:/admin/desks/${deskId}/lost-requests` : "POST:/lost-requests";
-    const result = await db.$transaction(async (tx) => {
+    const result = await runSerializableCommand(db, async (tx) => {
       if (staff) await requireDeskScope(tx, user, deskId, { write: true });
       const cached = await replayCommand(tx, user.id, route, key, input);
       if (cached) return { cached };
@@ -240,27 +247,32 @@ export function createLostRequestService({ db = lostRequestRepository, now = () 
         contactEmail: staff && !requesterId ? input.contactEmail ?? null : null,
         contactPhone: staff && !requesterId ? input.contactPhone ?? null : null,
       };
-      const created = await tx.lostRequest.create({ data, include: {
+      const include = {
         ...includeRequest,
         ...(staff ? { requester: { select: { id: true, name: true, email: true } } } : {}),
-      } });
+      };
+      let created = await tx.lostRequest.create({ data, include });
+      if (input.photos?.length) {
+        await replaceLostRequestPhotos(tx, { record: created, photos: input.photos, uploaderId: user.id, now: current });
+        created = await tx.lostRequest.findUnique({ where: { id: created.id }, include });
+      }
       await audit(tx, {
         actorId: user.id,
         action: "lost_request.create",
         requestId: created.id,
-        details: { status: "OPEN", categoryId: created.categoryId, areaIds: created.areas.map(({ id }) => id), filedAtDeskId: staff ? deskId : null },
+        details: { status: "OPEN", categoryId: created.categoryId, areaIds: created.areas.map(({ id }) => id), photoIds: (created.photos ?? []).map(({ id }) => id), filedAtDeskId: staff ? deskId : null },
       });
-      const response = toPublicLostRequest(created, { staff, now: current });
+      const response = toPublicLostRequest(created, { staff, deskId, now: current });
       await saveCommand(tx, user.id, route, key, input, response, 201);
       return { response };
-    }, { isolationLevel: "Serializable" });
+    });
     return result.cached ?? result.response;
   }
 
   async function update({ user, id, input, key }) {
     const current = now();
     const route = `PATCH:/lost-requests/${id}`;
-    const result = await db.$transaction(async (tx) => {
+    const result = await runSerializableCommand(db, async (tx) => {
       const cached = await replayCommand(tx, user.id, route, key, input);
       if (cached) return { cached };
       let record = await tx.lostRequest.findUnique({ where: { id }, include: includeRequest });
@@ -278,7 +290,8 @@ export function createLostRequestService({ db = lostRequestRepository, now = () 
       });
       if (input.approximateLoss !== undefined) assertFutureOrNow(input.approximateLoss, "approximateLoss", current);
       const data = Object.fromEntries(["categoryId", "description", "proofDetail", "approximateLoss"].filter((key) => input[key] !== undefined).map((key) => [key, input[key]]));
-      const cas = await tx.lostRequest.updateMany({ where: { id, updatedAt: input.expectedUpdatedAt }, data });
+      const updatedAt = new Date(Math.max(current.getTime(), record.updatedAt.getTime() + 1));
+      const cas = await tx.lostRequest.updateMany({ where: { id, updatedAt: input.expectedUpdatedAt }, data: { ...data, updatedAt } });
       if (cas.count !== 1) throw new AppError(409, "STALE_REQUEST", "This lost request changed. Reload and try again.");
       if (input.areas) {
         await tx.lostRequestArea.updateMany({ where: { lostRequestId: id, removedAt: null }, data: { removedAt: current } });
@@ -289,17 +302,18 @@ export function createLostRequestService({ db = lostRequestRepository, now = () 
           note: area.note ?? null,
         })) });
       }
+      const photoIds = input.photos && await replaceLostRequestPhotos(tx, { record, photos: input.photos, uploaderId: user.id, now: current });
       const updated = await tx.lostRequest.findUnique({ where: { id }, include: includeRequest });
       await audit(tx, {
         actorId: user.id,
         action: "lost_request.update",
         requestId: id,
-        details: { fromStatus: record.status, toStatus: record.status, changedFields: Object.keys(data).filter((field) => field !== "proofDetail"), areasChanged: Boolean(input.areas) },
+        details: { fromStatus: record.status, toStatus: record.status, changedFields: Object.keys(data).filter((field) => field !== "proofDetail"), areasChanged: Boolean(input.areas), ...(photoIds ? { photoIds } : {}) },
       });
       const response = toPublicLostRequest(updated, { now: current });
       await saveCommand(tx, user.id, route, key, input, response);
       return { response };
-    }, { isolationLevel: "Serializable" });
+    });
     return result.cached ?? result.response;
   }
 
@@ -322,7 +336,7 @@ export function createLostRequestService({ db = lostRequestRepository, now = () 
     const endpoint = action.startsWith("CLOSE_") ? "close" : action.toLowerCase();
     const route = `POST:/lost-requests/${id}/${endpoint}`;
     const input = { expectedUpdatedAt, ...(reason ? { reason } : {}) };
-    const result = await db.$transaction(async (tx) => {
+    const result = await runSerializableCommand(db, async (tx) => {
       const cached = await replayCommand(tx, user.id, route, key, input);
       if (cached) return { cached };
       let record = await tx.lostRequest.findUnique({ where: { id }, include: includeRequest });
@@ -347,7 +361,7 @@ export function createLostRequestService({ db = lostRequestRepository, now = () 
       const response = toPublicLostRequest(updated, { now: current });
       await saveCommand(tx, user.id, route, key, input, response);
       return { response };
-    }, { isolationLevel: "Serializable" });
+    });
     return result.cached ?? result.response;
   }
 
@@ -365,7 +379,7 @@ export function createLostRequestService({ db = lostRequestRepository, now = () 
       });
     }, { isolationLevel: "RepeatableRead" });
     if (!record) throw new AppError(404, "NOT_FOUND", "Lost request was not found.");
-    return toPublicLostRequest(record, { staff: true, now: now() });
+    return toPublicLostRequest(record, { staff: true, deskId, now: now() });
   }
 
   return {

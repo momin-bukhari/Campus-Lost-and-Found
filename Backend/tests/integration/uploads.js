@@ -1,0 +1,208 @@
+import assert from "node:assert/strict";
+import { Blob } from "node:buffer";
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { mkdtemp, rm, utimes } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, describe, it } from "node:test";
+import sharp from "sharp";
+import { createPhotoStore } from "../../src/services/file-storage/photo-store.js";
+import { attachStagedPhoto, cleanupStagedPhotos } from "../../src/services/file-storage/staged-photos.js";
+import { requireIntegrationDatabase, seedIntegrationFixtures } from "./fixtures.js";
+
+describe("private photos with PostgreSQL", () => {
+  let server;
+  let base;
+  let db;
+  let directory;
+  let store;
+  let image;
+  let fixtures;
+  let reporter;
+  let restricted;
+  let sharedOperator;
+  let otherOperator;
+  let superAdmin;
+
+  before(async () => {
+    requireIntegrationDatabase();
+    ({ prisma: db } = await import("../../src/config/prisma.js"));
+    const { createApp } = await import("../../src/app.js");
+    fixtures = await seedIntegrationFixtures(db, "photos-");
+    directory = await mkdtemp(join(tmpdir(), "foundry-photo-test-"));
+    store = createPhotoStore(directory);
+    image = await sharp({ create: { width: 1_800, height: 900, channels: 3, background: "orange" } })
+      .withMetadata({ orientation: 6 }).jpeg().toBuffer();
+    server = createApp({ photoStore: store }).listen(0, "127.0.0.1");
+    await once(server, "listening");
+    base = `http://127.0.0.1:${server.address().port}/api/v1`;
+    reporter = await login(fixtures.reporter.email);
+    restricted = await login(fixtures.restricted.email);
+    sharedOperator = await login(fixtures.sharedOperator.email);
+    otherOperator = await login(fixtures.otherOperator.email);
+    superAdmin = await login(fixtures.superAdmin.email);
+  });
+
+  after(async () => {
+    try {
+      if (server?.listening) await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+      if (directory) await rm(directory, { recursive: true, force: true });
+    } finally {
+      await db?.$disconnect();
+    }
+  });
+
+  function api(path, { token, body, method = "GET", key } = {}) {
+    const multipart = body instanceof globalThis.FormData;
+    return fetch(`${base}${path}`, {
+      method,
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(body && !multipart ? { "Content-Type": "application/json" } : {}),
+        ...(key ? { "Idempotency-Key": key } : {}),
+      },
+      body: multipart ? body : JSON.stringify(body),
+      signal: AbortSignal.timeout(20_000),
+    });
+  }
+
+  async function json(response, status) {
+    const body = await response.json();
+    assert.equal(response.status, status, JSON.stringify(body.error));
+    return body.data ?? body.error;
+  }
+
+  async function login(email) {
+    const result = await api("/auth/login", { method: "POST", body: { email, password: fixtures.password } });
+    return (await json(result, 200)).accessToken;
+  }
+
+  function upload(token, purpose = "lost", bytes = image, type = "image/jpeg") {
+    const form = new globalThis.FormData();
+    form.append("purpose", purpose);
+    form.append("file", new Blob([bytes], { type }), "photo.jpg");
+    return api("/uploads", { token, body: form, method: "POST" });
+  }
+
+  function reportInput(photos) {
+    return { categoryId: fixtures.category.id, areas: [{ locationId: fixtures.lossLocation.id }], photos };
+  }
+
+  function photoPath(id, query = "") {
+    return `/photos/${id}${query}`;
+  }
+
+  it("sanitizes photos and enforces ownership, desk assignment, purpose and idempotent consumption", async () => {
+    assert.equal((await upload(undefined)).status, 401);
+    assert.equal((await upload(restricted)).status, 403);
+    const unsupported = await upload(reporter, "lost", Buffer.from("not an image"));
+    assert.equal((await json(unsupported, 415)).code, "UNSUPPORTED_IMAGE");
+    const corrupt = await upload(reporter, "lost", Buffer.from([0xff, 0xd8, 0xff, 0x00]));
+    assert.equal((await json(corrupt, 422)).code, "INVALID_IMAGE");
+    const oversized = await upload(reporter, "lost", Buffer.alloc(8 * 1024 * 1024 + 1));
+    assert.equal((await json(oversized, 413)).code, "PAYLOAD_TOO_LARGE");
+    for (const format of ["png", "webp"]) {
+      const converted = await sharp(image).resize(50).toFormat(format).toBuffer();
+      const sniffed = await json(await upload(reporter, "lost", converted, "application/octet-stream"), 201);
+      assert.match(sniffed.thumbnail, /^data:image\/jpeg;base64,/);
+    }
+    const staged = await json(await upload(reporter), 201);
+    assert.deepEqual(Object.keys(staged).sort(), ["expiresAt", "handle", "thumbnail"]);
+    assert.match(staged.thumbnail, /^data:image\/jpeg;base64,/);
+    const thumbnail = await sharp(Buffer.from(staged.thumbnail.split(",")[1], "base64")).metadata();
+    assert.equal(thumbnail.height, 400);
+    assert.equal(thumbnail.width, 200);
+    assert.equal(thumbnail.exif, undefined);
+    assert.equal((await api(photoPath(staged.handle), { token: reporter })).status, 404);
+
+    const otherActor = await api(`/desks/${fixtures.sharedDesk.id}/lost-requests`, {
+      method: "POST", token: sharedOperator, key: randomUUID(),
+      body: { ...reportInput([{ handle: staged.handle }]), contactName: "Walk-in reporter" },
+    });
+    assert.equal((await json(otherActor, 422)).code, "INVALID_UPLOAD");
+
+    const command = { method: "POST", token: reporter, key: randomUUID(), body: reportInput([{ handle: staged.handle }]) };
+    const [first, replay] = await Promise.all([api("/lost-requests", command), api("/lost-requests", command)]);
+    const created = await json(first, 201);
+    assert.deepEqual(await json(replay, 201), created);
+    const [{ id }] = created.photos;
+    const full = await api(photoPath(id), { token: reporter });
+    assert.equal(full.status, 200);
+    assert.equal(full.headers.get("content-type"), "image/jpeg");
+    assert.equal(full.headers.get("cache-control"), "no-store");
+    const fullMetadata = await sharp(Buffer.from(await full.arrayBuffer())).metadata();
+    assert.equal(fullMetadata.height, 1_600);
+    assert.equal(fullMetadata.exif, undefined);
+    assert.equal((await api(photoPath(id), { token: restricted })).status, 404);
+    assert.equal((await api(photoPath(id), { token: sharedOperator })).status, 404);
+    assert.equal((await api(photoPath(id, `?deskId=${fixtures.sharedDesk.id}&size=thumb`), { token: sharedOperator })).status, 200);
+    assert.equal((await api(photoPath(id, `?deskId=${fixtures.otherDesk.id}`), { token: otherOperator })).status, 404);
+    assert.equal((await api(photoPath(id), { token: superAdmin })).status, 200);
+    const used = await api("/lost-requests", { ...command, key: randomUUID() });
+    assert.equal((await json(used, 422)).code, "INVALID_UPLOAD");
+  });
+
+  it("rolls back partial consumption and permits retaining, replacing and removing active photos", async () => {
+    const first = await json(await upload(reporter), 201);
+    const second = await json(await upload(reporter), 201);
+    const key = randomUUID();
+    const bad = await api("/lost-requests", {
+      method: "POST", token: reporter, key, body: reportInput([{ handle: first.handle }, { handle: randomUUID() }]),
+    });
+    assert.equal((await json(bad, 422)).code, "INVALID_UPLOAD");
+    assert.equal((await db.stagedUpload.findUnique({ where: { id: first.handle } })).consumedAt, null);
+    const created = await json(await api("/lost-requests", {
+      method: "POST", token: reporter, key, body: reportInput([{ handle: first.handle }]),
+    }), 201);
+    const original = created.photos[0].id;
+    const path = `/lost-requests/${created.id}`;
+    const updated = await json(await api(path, {
+      method: "PATCH", token: reporter, key: randomUUID(),
+      body: { expectedUpdatedAt: created.updatedAt, photos: [{ handle: second.handle }, { id: original }] },
+    }), 200);
+    assert.equal(updated.photos[1].id, original);
+    assert.notEqual(updated.updatedAt, created.updatedAt);
+    const removed = await json(await api(path, {
+      method: "PATCH", token: reporter, key: randomUUID(),
+      body: { expectedUpdatedAt: updated.updatedAt, photos: [{ id: updated.photos[0].id }] },
+    }), 200);
+    assert.equal(removed.photos.length, 1);
+    assert.equal((await api(photoPath(original), { token: reporter })).status, 404);
+  });
+
+  it("cleans expired and orphaned bytes while preserving consumed photos", async () => {
+    const staged = await json(await upload(reporter, "found"), 201);
+    const rejected = await api("/lost-requests", {
+      method: "POST", token: reporter, key: randomUUID(), body: reportInput([{ handle: staged.handle }]),
+    });
+    assert.equal((await json(rejected, 422)).code, "INVALID_UPLOAD");
+    const item = await db.$transaction(async (tx) => {
+      const found = await tx.foundItem.create({ data: {
+        finderId: fixtures.reporter.id, filedById: fixtures.reporter.id, foundLocationId: fixtures.lossLocation.id,
+        status: "IN_PLACE", foundAt: new Date(), visibleUntil: new Date(Date.now() + 3_600_000),
+      } });
+      return attachStagedPhoto(tx, { handle: staged.handle, uploaderId: fixtures.reporter.id, purpose: "FOUND", parentId: found.id, slot: 1, now: new Date() });
+    });
+
+    const expired = await json(await upload(reporter), 201);
+    const earlier = new Date(Date.now() - 7_200_000);
+    const expiredRow = await db.stagedUpload.update({ where: { id: expired.handle }, data: { createdAt: earlier, expiresAt: new Date(earlier.getTime() + 3_600_000) } });
+    const invalid = await api("/lost-requests", {
+      method: "POST", token: reporter, key: randomUUID(), body: reportInput([{ handle: expired.handle }]),
+    });
+    assert.equal((await json(invalid, 422)).code, "INVALID_UPLOAD");
+    const orphan = randomUUID();
+    await store.put(orphan, { full: image, thumb: image });
+    await utimes(join(directory, orphan), earlier, earlier);
+    const consumed = await db.stagedUpload.findUnique({ where: { id: staged.handle } });
+    await utimes(join(directory, consumed.storagePath), earlier, earlier);
+    assert.equal(await cleanupStagedPhotos({ db, store }), 2);
+    assert.equal(await db.stagedUpload.findUnique({ where: { id: expired.handle } }), null);
+    await assert.rejects(store.read(orphan, "thumb"), { code: "ENOENT" });
+    await assert.rejects(store.read(expiredRow.storagePath, "thumb"), { code: "ENOENT" });
+    assert.equal((await api(photoPath(item), { token: reporter })).status, 200);
+    assert.equal((await api(photoPath(item, `?deskId=${fixtures.sharedDesk.id}`), { token: sharedOperator })).status, 200);
+    assert.equal((await api(photoPath(item, `?deskId=${fixtures.otherDesk.id}`), { token: otherOperator })).status, 404);
+  });
+});

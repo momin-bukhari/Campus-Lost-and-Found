@@ -1,5 +1,6 @@
 # Dependencies
 node_modules/
+.private-uploads/
 
 # Environment variables
 .env

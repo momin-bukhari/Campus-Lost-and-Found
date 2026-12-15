@@ -14,16 +14,18 @@ export async function requireDeskScope(tx, user, deskId, { write = false } = {})
   return desk;
 }
 
-export async function lostRequestStaffScope(tx, user, deskId) {
-  if (user.role === "SUPER_ADMIN" && !deskId) return {};
-  const desk = await requireDeskScope(tx, user, deskId);
+export async function servedDeskLocations(tx, desk) {
   const pickupLocation = await tx.location.findUnique({ where: { id: desk.locationId }, select: { schoolId: true, isActive: true } });
   const served = await tx.deskServiceLocation.findMany({
-    where: { deskId, removedAt: null, location: { isActive: true } },
+    where: { deskId: desk.id, removedAt: null, location: { isActive: true } },
     select: { locationId: true, location: { select: { schoolId: true } } },
   });
   const locationIds = [...new Set([...(pickupLocation?.isActive ? [desk.locationId] : []), ...served.map((entry) => entry.locationId)])];
   const schoolIds = [...new Set([...(pickupLocation?.isActive ? [pickupLocation.schoolId] : []), ...served.map((entry) => entry.location?.schoolId)].filter(Boolean))];
+  return { locationIds, schoolIds };
+}
+
+export function lostRequestDeskWhere(deskId, { locationIds, schoolIds }) {
   return {
     OR: [
       { filedAtDeskId: deskId },
@@ -33,4 +35,10 @@ export async function lostRequestStaffScope(tx, user, deskId) {
       ] } } },
     ],
   };
+}
+
+export async function lostRequestStaffScope(tx, user, deskId) {
+  if (user.role === "SUPER_ADMIN" && !deskId) return {};
+  const desk = await requireDeskScope(tx, user, deskId);
+  return lostRequestDeskWhere(deskId, await servedDeskLocations(tx, desk));
 }

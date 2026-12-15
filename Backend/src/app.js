@@ -4,8 +4,9 @@ import { requestId } from "./middleware/request-id.js";
 import authRoutes from "./modules/auth/routes/auth.routes.js";
 import lostRequestRoutes from "./modules/lost-requests/routes/lost-request.routes.js";
 import referenceRoutes from "./modules/reference-data/routes/reference.routes.js";
+import { createUploadRouter } from "./modules/uploads/uploads.routes.js";
 
-export function createApp() {
+export function createApp({ photoStore } = {}) {
   const app = express();
 
   app.disable("x-powered-by");
@@ -15,6 +16,7 @@ export function createApp() {
   app.use("/api/v1", authRoutes);
   app.use("/api/v1", lostRequestRoutes);
   app.use("/api/v1", referenceRoutes);
+  app.use("/api/v1", createUploadRouter({ store: photoStore }));
 
   app.get("/health", (_req, res) => {
     res.status(200).json({ data: { status: "ok" } });

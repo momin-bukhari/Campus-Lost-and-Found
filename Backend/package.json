@@ -8,6 +8,8 @@
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
     "worker:email": "node src/jobs/email-worker.js",
+    "worker:uploads": "node src/jobs/cleanup-uploads.js --watch",
+    "uploads:cleanup": "node src/jobs/cleanup-uploads.js",
     "test": "node --test",
     "test:integration": "sh tests/integration/run-postgres.sh",
     "lint": "eslint src tests",
@@ -20,6 +22,9 @@
     "argon2": "^0.41.1",
     "dotenv": "^16.4.7",
     "express": "^5.1.0",
+    "libheif-js": "^1.23.7",
+    "multer": "^2.5.0",
+    "sharp": "^0.35.6",
     "zod": "^3.24.2"
   },
   "devDependencies": {

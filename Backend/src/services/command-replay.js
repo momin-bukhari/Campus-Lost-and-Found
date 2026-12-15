@@ -28,3 +28,17 @@ export function saveCommand(tx, actorId, route, key, input, response, statusCode
     data: { actorId, route, key, requestHash: commandHash(input), statusCode, response },
   });
 }
+
+export async function runSerializableCommand(db, command) {
+  for (let retry = 0; ; retry++) {
+    try {
+      return await db.$transaction(command, { isolationLevel: "Serializable" });
+    } catch (error) {
+      const target = error.meta?.target;
+      const duplicateKey = error.code === "P2002" && Array.isArray(target)
+        && ["actorId", "route", "key"].every((field) => target.includes(field));
+      if (error.code !== "P2034" && !duplicateKey) throw error;
+      if (retry >= 2) throw new AppError(409, "RETRY_COMMAND", "Retry this operation with the same idempotency key.");
+    }
+  }
+}

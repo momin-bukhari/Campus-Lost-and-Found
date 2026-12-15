@@ -76,10 +76,16 @@ Use a verified sending domain and a Resend API key with sending access. Set `RES
 
 Start `npm run worker:email` from `Backend/` alongside the API. To check real delivery, create an account using a test mailbox, open the verification email, confirm in the browser, and sign in. Then use **Forgot password?**, open that email, set a new password, and sign in with it.
 
+## Private photos
+
+The API stores sanitized JPEGs and thumbnails in `Backend/.private-uploads` by default. Set `UPLOAD_ROOT` to a persistent private directory shared by the API and cleanup worker. Keep it outside the frontend document root. Run `npm run worker:uploads` alongside the API to sweep expired handles and orphaned files every five minutes. Run `npm run uploads:cleanup` for a single pass.
+
+The authenticated `POST /api/v1/uploads` endpoint accepts one JPEG, PNG, WebP, or HEIC file up to 8 MiB. Use multipart `file` and `purpose=lost` or `purpose=found`. For a lost request, include up to three `{ "handle": "…" }` entries in `photos`. The handles expire after one hour. Fetch the returned photo URLs with a bearer token. [Lost request API](Backend/src/modules/lost-requests/README.md#photos)
+
 ## Checks
 
 Run `npm test` and `npm run lint` from `Backend/`. The default backend tests use in-memory data. Run `npm run lint` and `npm run build` from `Frontend/`. To check the built site with the API running, run `npm run preview -- --host localhost --port 4173 --strictPort` in `Frontend/` and open [http://localhost:4173/](http://localhost:4173/).
 
-Run `npm run test:integration` from `Backend/` after `npm ci` to test lost requests and the account email worker against PostgreSQL 16. The command starts a temporary database on a random loopback port, applies the checked-in migrations, runs the checks, and removes the container. The email tests simulate Resend, so they need no provider credentials. The command uses Podman when installed and otherwise uses Docker. Set `CONTAINER_ENGINE=docker` to select Docker explicitly.
+Run `npm run test:integration` from `Backend/` after `npm ci` to test lost requests, private photos, and the account email worker against PostgreSQL 16. The command starts a temporary database on a random loopback port, applies the checked-in migrations, runs the checks, and removes the container. The email tests simulate Resend, so they need no provider credentials. The command uses Podman when installed and otherwise uses Docker. Set `CONTAINER_ENGINE=docker` to select Docker explicitly.
 
 Found-item reporting, catalogue search, verified finds, claims, and staff screens are outside this implementation.
