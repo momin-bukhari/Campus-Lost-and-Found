@@ -1,10 +1,52 @@
 # Foundry · NUST Campus Lost & Found
 
-CS344 Assignment 3 implementation for the NUST campus. The React/Vite frontend has Home, Sign In, Report a Lost Item and My Activity. The Express API stores verified reporter sessions and lost reports in PostgreSQL through Prisma.
+CS344 semester project for the NUST campus. Foundry is a campus lost-and-found application with a React frontend and an Express API backed by PostgreSQL through Prisma.
+
+## Architecture
+
+- **Frontend (`Frontend/`)**: React + Vite single-page application. Currently covers the public account screens and the reporter lost-item flow. See [Frontend/README.md](Frontend/README.md).
+- **Backend (`Backend/`)**: Express API with Prisma and PostgreSQL (schema `campus`). It owns authentication, authorization, custody workflows, private photo storage, audit events and the email outbox. See [Backend/ARCHITECTURE.md](Backend/ARCHITECTURE.md).
+
+## Implemented functionality
+
+The backend currently implements:
+
+- Reporter authentication and account verification (signup, email verification and password reset tokens, login, refresh rotation, logout, password changes, staff unlock and `GET /me`).
+- Lost-request creation and management (reporter create, list, detail, edit, close, extend and reopen; scoped desk and superadmin reads).
+- Authenticated image staging/upload, private photo storage and parent-scoped photo access control.
+- Reporter found-item filing and history (in-place finds and pending drop-offs, own list/detail).
+- Found-item editing and withdrawal before verification.
+- Desk pending queue and drop-off verification.
+- Direct desk intake and on-behalf filing for linked accounts, walk-ins or an unknown finder.
+- Desk inventory listing and detail (scoped stock reads, tag lookup, notes and verification history).
+- Desk-scoped authorization and exact-email account lookup for filing and pickup.
+- Email outbox and worker infrastructure for account verification and password reset messages.
+
+The frontend currently covers Home, Sign In, account verification and password screens, lost-item reporting, My Activity and session management. Found-item, catalogue, desk and admin screens are not yet implemented in the frontend.
+
+## Remaining work
+
+The [MVP implementation plan](Backend/MVP-IMPLEMENTATION-PLAN.md) is the main roadmap. Remaining areas include:
+
+- Frontend found-item reporting and history integration.
+- Catalogue browsing and item details.
+- Classification worker.
+- Claims and claim management.
+- Handovers and pickup receipts.
+- Matching and reporter notifications.
+- Remaining admin and superadmin workflows.
+- Final integration and release testing.
+
+Notes on current scope:
+
+- The email outbox and worker exist, but real email delivery to a test mailbox has not been verified yet.
+- Classification jobs are created on intake, but the classification worker is not implemented.
+- Backend functionality does not mean the corresponding frontend screens are complete.
+- Deferred items (such as embedding-based image-similarity ranking and editable email templates) are not part of the current MVP.
 
 ## Local setup on Fedora
 
-You need Node.js 22.12 or newer, npm, Podman and OpenSSL. The commands below start from the [repository root](https://github.com/momin-bukhari/Campus-Lost-and-Found).
+You need Node.js 22.12 or newer, npm, Podman and OpenSSL. The commands below start from the repository root.
 
 ### 1. Start PostgreSQL
 
@@ -74,7 +116,7 @@ Sign in as `reporter@example.test` using `DEV_REPORTER_PASSWORD` from the local 
 
 Use a verified sending domain and a Resend API key with sending access. Set `RESEND_API_KEY`, `MAIL_FROM` (for example, `Foundry <notifications@example.edu>`), and `APP_ORIGIN` in `Backend/.env`. Use the URL where recipients open Foundry, such as `http://localhost:5173` for a local browser or the site's HTTPS origin in staging. Keep the sender and origin consistent across worker instances so a retry sends the same request. [Resend sending setup](https://resend.com/docs/api-reference/emails/send-email)
 
-Start `npm run worker:email` from `Backend/` alongside the API. To check real delivery, create an account using a test mailbox, open the verification email, confirm in the browser, and sign in. Then use **Forgot password?**, open that email, set a new password, and sign in with it.
+Start `npm run worker:email` from `Backend/` alongside the API. The worker processes queued account verification and password reset emails. To check real delivery, create an account using a test mailbox, open the verification email, confirm in the browser, and sign in. Then use **Forgot password?**, open that email, set a new password, and sign in with it. Real email delivery has not yet been verified.
 
 ## Private photos
 
@@ -90,4 +132,4 @@ Run `npm test` and `npm run lint` from `Backend/`. The default backend tests use
 
 Run `npm run test:integration` from `Backend/` after `npm ci` to test lost requests, private photos, and the account email worker against PostgreSQL 16. The command starts a temporary database on a random loopback port, applies the checked-in migrations, runs the checks, and removes the container. The email tests simulate Resend, so they need no provider credentials. The command uses Podman when installed and otherwise uses Docker. Set `CONTAINER_ENGINE=docker` to select Docker explicitly.
 
-The API supports reporter found-item filing, history, pre-verification description edits, and withdrawal. The frontend found-report flow, catalogue search, desk verification, and claims remain pending.
+The API also supports reporter found-item filing and history, pre-verification edits and withdrawal, desk pending verification, direct desk intake and on-behalf filing, and desk inventory reads. The corresponding frontend found-item screens, catalogue browsing, claims, handovers, matching, notifications, remaining desk operations and admin workflows are still pending.
