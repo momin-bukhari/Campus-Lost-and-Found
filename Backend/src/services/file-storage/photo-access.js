@@ -1,4 +1,5 @@
 import { AppError } from "../../middleware/errors.js";
+import { foundItemDeskWhere } from "../../modules/found-items/found-item.data.js";
 import { lostRequestDeskWhere, requireDeskScope, servedDeskLocations } from "../../modules/lost-requests/models/lost-request.scope.js";
 
 export async function readPhoto({ db, store, user, photoId, deskId, size }) {
@@ -12,10 +13,10 @@ export async function readPhoto({ db, store, user, photoId, deskId, size }) {
     } else if (deskId && user.role !== "REPORTER") {
       const desk = await requireDeskScope(tx, user, deskId);
       const coverage = await servedDeskLocations(tx, desk);
-      parentScope = [{ lostRequest: lostRequestDeskWhere(deskId, coverage) }, { foundItem: { OR: [
-        { deskId },
-        { deskId: null, OR: [{ filedAtDeskId: deskId }, { foundLocationId: { in: coverage.locationIds } }] },
-      ] } }];
+      parentScope = [
+        { lostRequest: lostRequestDeskWhere(deskId, coverage) },
+        { foundItem: foundItemDeskWhere(deskId, coverage.locationIds) },
+      ];
     } else {
       throw missing;
     }

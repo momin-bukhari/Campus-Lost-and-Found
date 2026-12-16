@@ -18,7 +18,8 @@ Each checked item covers the scope named on that line. The HTTP contract below d
 - [x] **Reporter found-item intake (`found-items`).** In-place reports and pending drop-offs, private photos, queued classification, owner list and history, pre-verification edit and withdrawal.
 - [x] **Desk pending drop-offs (`found-items`).** Scoped pending queue and single-item verification, physical tags, internal notes, and persisted finder outcomes.
 - [x] **Desk intake (`found-items`).** Direct physical receipt and on-behalf filing with linked accounts, walk-ins, or an unknown finder at receipt.
-- [ ] **Desk inventory and catalogue (`found-items`).** Browse and search, bulk verification, sightings and stock operations.
+- [x] **Desk inventory reads (`found-items`).** Scoped stock and in-place records, tag and reference lookup, photo access, notes and verification history.
+- [ ] **Catalogue and remaining desk operations (`found-items`).** Browse and search, bulk verification, sightings and stock changes.
 - [ ] **Claims (`claims`).** Create, list, withdraw and scoped desk review.
 - [ ] **Handovers (`handovers`).** Pickup preview and completion, receipts, history, corrections and reversals.
 - [ ] **Matching (`matching`) and classification.** Classification worker, match computation, suggestions and dismissals.

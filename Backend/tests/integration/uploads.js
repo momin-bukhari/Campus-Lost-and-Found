@@ -338,6 +338,22 @@ describe("private photos with PostgreSQL", () => {
     const owner = await json(await api(`/me/found-items/${second.id}`, { token: reporter }), 200);
     assert.equal(owner.history.at(-1).action, "found_item.dropoff_not_found");
     assert.equal(owner.history.at(-1).details, undefined);
+
+    await db.foundItem.update({ where: { id: first.id }, data: { visibleUntil: new Date(Date.now() - 1000) } });
+    const stock = await api(`${deskPath}/items?status=HELD_AT_DESK&tag=${held.physicalTag.toLowerCase()}`, { token: sharedOperator });
+    assert.equal(stock.status, 200);
+    const { data: inventory, pageInfo: stockPage } = await stock.json();
+    assert.deepEqual(inventory.map(({ id }) => id), [held.id]);
+    assert.equal(stockPage.total, 1);
+    const detail = await json(await api(`${deskPath}/items/${held.id}`, { token: sharedOperator }), 200);
+    assert.equal(detail.notes[0].body, command.body.note);
+    assert.equal(detail.verificationHistory[0].actor.id, fixtures.sharedOperator.id);
+    assert.equal(detail.verificationHistory[0].details.physicalTag, held.physicalTag);
+    const hidden = await api(`${otherDesk}/items?tag=${held.physicalTag}`, { token: otherOperator });
+    assert.deepEqual(await hidden.json(), { data: [], pageInfo: { total: 0, nextCursor: null } });
+    assert.equal((await api(`${otherDesk}/items/${held.id}`, { token: otherOperator })).status, 404);
+    assert.equal((await api(photoPath(held.photos[0].id, `?deskId=${fixtures.otherDesk.id}`), { token: otherOperator })).status, 404);
+    assert.equal((await api(`${deskPath}/items/${held.id}`, { token: reporter })).status, 403);
   });
 
   it("files direct receipts with unique tags and files on behalf without manufacturing a user", async () => {
@@ -397,6 +413,17 @@ describe("private photos with PostgreSQL", () => {
       eventKey: { in: [anonymousReceipt, linkedReceipt, pending].map(({ id }) => `found-item.classify:${id}:1`) },
     } });
     assert.equal(jobs, 3);
+
+    const stock = await api(`${path}?status=HELD_AT_DESK&categoryId=general&pageSize=1`, { token: otherOperator });
+    assert.equal(stock.status, 200);
+    const { data: [firstItem], pageInfo } = await stock.json();
+    assert.equal(pageInfo.total, 2);
+    assert.ok(pageInfo.nextCursor);
+    const nextPage = await json(await api(
+      `${path}?status=HELD_AT_DESK&categoryId=general&pageSize=1&cursor=${pageInfo.nextCursor}`,
+      { token: otherOperator },
+    ), 200);
+    assert.deepEqual(new Set([firstItem.id, nextPage[0].id]), new Set([anonymousReceipt.id, linkedReceipt.id]));
   });
 
   it("enforces the daily found-report limit when two submissions race for the last slot", async () => {

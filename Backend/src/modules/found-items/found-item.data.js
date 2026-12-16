@@ -13,6 +13,24 @@ export function foundReference(number) {
   return `FR-${String(number).padStart(5, "0")}`;
 }
 
+export function foundItemDeskWhere(deskId, locationIds) {
+  return { OR: [
+    { deskId },
+    { deskId: null, OR: [{ filedAtDeskId: deskId }, { foundLocationId: { in: locationIds } }] },
+  ] };
+}
+
+export function deskListFilters(query) {
+  return {
+    finderId: query.finderId,
+    foundLocationId: query.foundLocationId,
+    referenceNumber: query.reference,
+    categoryId: query.categoryId === "general" ? null : query.categoryId,
+    filedAtDeskId: { SELF_SERVICE: null, DESK: { not: null } }[query.source],
+    createdAt: { gte: query.from, lte: query.to },
+  };
+}
+
 export function foundPhotos(photos, deskId) {
   const scope = deskId ? `&deskId=${deskId}` : "";
   return photos.map(({ id, slot }) => ({

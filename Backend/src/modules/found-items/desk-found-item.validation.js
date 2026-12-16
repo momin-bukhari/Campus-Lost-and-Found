@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { foundIntakeFields } from "./found-item.validation.js";
+import { foundIntakeFields, foundReferenceQuery, foundStatus } from "./found-item.validation.js";
 
 const uuid = z.string().uuid().transform((value) => value.toLowerCase());
 const dateTime = z.string().datetime({ offset: true }).transform((value) => new Date(value));
@@ -14,18 +14,30 @@ const finalPhotos = z.array(z.union([
 
 export const deskParams = z.object({ deskId: uuid }).strict();
 export const deskFoundItemParams = deskParams.extend({ id: uuid });
-export const pendingQuery = z.object({
+const listFields = {
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
   cursor: z.string().min(1).max(256).regex(/^[A-Za-z0-9_-]+$/).optional(),
   finderId: uuid.optional(),
   foundLocationId: uuid.optional(),
+  reference: foundReferenceQuery.optional(),
+  categoryId: z.union([z.literal("general"), uuid]).optional(),
   source: z.enum(["SELF_SERVICE", "DESK"]).optional(),
-  age: z.enum(["NEW", "WARNING", "URGENT"]).optional(),
   from: dateTime.optional(),
   to: dateTime.optional(),
-}).strict().refine(({ from, to }) => !from || !to || from <= to, {
+};
+const validDateRange = ({ from, to }) => !from || !to || from <= to;
+const invalidDateRange = {
   path: ["from"], message: "from must be no later than to.",
-});
+};
+export const pendingQuery = z.object({
+  ...listFields, age: z.enum(["NEW", "WARNING", "URGENT"]).optional(),
+}).strict().refine(validDateRange, invalidDateRange);
+export const inventoryQuery = z.object({
+  ...listFields,
+  status: foundStatus.optional(),
+  tag: z.string().trim().toUpperCase().regex(/^[A-Z0-9]+-\d{4}-\d{4,10}$/).max(64).optional(),
+  claimantId: uuid.optional(),
+}).strict().refine(validDateRange, invalidDateRange);
 
 const verificationFields = {
   expectedVersion: z.number().int().min(1).max(2_147_483_647),

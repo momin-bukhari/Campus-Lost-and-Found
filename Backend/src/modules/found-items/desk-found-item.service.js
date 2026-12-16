@@ -4,7 +4,7 @@ import { replayCommand, runSerializableCommand, saveCommand } from "../../servic
 import { replaceReportPhotos } from "../../services/file-storage/staged-photos.js";
 import { requireDeskScope } from "../lost-requests/models/lost-request.scope.js";
 import {
-  DAY_MS, checkFoundQuota, checkFoundTime, foundItemInclude, foundPhotos, foundReference, lockFinder,
+  DAY_MS, checkFoundQuota, checkFoundTime, deskListFilters, foundItemInclude, foundPhotos, foundReference, lockFinder,
   persistFoundIntake, queueClassification, requireFoundReference,
 } from "./found-item.data.js";
 import { decodeCursor } from "./found-item.validation.js";
@@ -61,13 +61,8 @@ export function pendingAtDesk(user, deskId, query) {
     const where = {
       deskId,
       status: "PENDING_DESK",
-      finderId: query.finderId,
-      foundLocationId: query.foundLocationId,
-      filedAtDeskId: { SELF_SERVICE: null, DESK: { not: null } }[query.source],
-      AND: [
-        { createdAt: { gte: query.from, lte: query.to } },
-        { createdAt: ageFilter(query.age, now, settings) },
-      ],
+      ...deskListFilters(query),
+      AND: [{ createdAt: ageFilter(query.age, now, settings) }],
     };
     const [records, total] = await Promise.all([
       tx.foundItem.findMany({

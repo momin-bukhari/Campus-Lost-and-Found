@@ -3,7 +3,8 @@ import { authenticate, requireActive, requireRole } from "../../middleware/auth.
 import { requireIdempotencyKey } from "../../middleware/idempotency.js";
 import { validate } from "../../middleware/validate.js";
 import { createAtDesk, pendingAtDesk, verifyAtDesk } from "./desk-found-item.service.js";
-import { deskFoundItemParams, deskIntake, deskParams, pendingQuery, verifyDropoff } from "./desk-found-item.validation.js";
+import { deskFoundItemParams, deskIntake, deskParams, inventoryQuery, pendingQuery, verifyDropoff } from "./desk-found-item.validation.js";
+import { inventoryAtDesk, inventoryItemAtDesk } from "./desk-inventory.service.js";
 
 const router = Router();
 const staff = [authenticate, requireRole("DESK_OPERATOR", "SUPER_ADMIN")];
@@ -11,6 +12,15 @@ const staffWrite = [...staff, requireActive, requireIdempotencyKey];
 
 router.get("/desks/:deskId/pending", ...staff, validate(deskParams, "params"), validate(pendingQuery, "query"), async (req, res) => {
   res.set("Cache-Control", "no-store").json(await pendingAtDesk(req.user, req.params.deskId, req.validatedQuery));
+});
+
+router.get("/desks/:deskId/items", ...staff, validate(deskParams, "params"), validate(inventoryQuery, "query"), async (req, res) => {
+  res.set("Cache-Control", "no-store").json(await inventoryAtDesk(req.user, req.params.deskId, req.validatedQuery));
+});
+
+router.get("/desks/:deskId/items/:id", ...staff, validate(deskFoundItemParams, "params"), async (req, res) => {
+  const data = await inventoryItemAtDesk(req.user, req.params.deskId, req.params.id);
+  res.set("Cache-Control", "no-store").json({ data });
 });
 
 router.post("/desks/:deskId/items/:id/verify",

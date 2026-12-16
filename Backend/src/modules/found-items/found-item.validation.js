@@ -30,14 +30,16 @@ export const createFoundItem = z.discriminatedUnion("disposition", [
 export const foundItemParams = z.object({ id: uuid }).strict();
 export const editFoundItem = z.object({ expectedVersion: version, description }).strict();
 export const withdrawFoundItem = z.object({ expectedVersion: version }).strict();
+export const foundStatus = z.enum(["IN_PLACE", "GONE", "PENDING_DESK", "HELD_AT_DESK", "NOT_FOUND_AT_DESK", "COLLECTED", "WITHDRAWN"]);
+export const foundReferenceQuery = z.string().trim().regex(/^FR-?\d{1,10}$/i).transform((value) => {
+  const number = Number(value.replace(/^FR-?/i, ""));
+  return number > 0 && number <= 2_147_483_647 ? number : -1;
+});
 export const listFoundItems = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
   cursor: z.string().min(1).max(256).regex(/^[A-Za-z0-9_-]+$/).optional(),
-  status: z.enum(["IN_PLACE", "GONE", "PENDING_DESK", "HELD_AT_DESK", "NOT_FOUND_AT_DESK", "COLLECTED", "WITHDRAWN"]).optional(),
-  reference: z.string().trim().regex(/^FR-?\d{1,10}$/i).transform((value) => {
-    const number = Number(value.replace(/^FR-?/i, ""));
-    return number > 0 && number <= 2_147_483_647 ? number : -1;
-  }).optional(),
+  status: foundStatus.optional(),
+  reference: foundReferenceQuery.optional(),
   from: dateTime.optional(),
   to: dateTime.optional(),
 }).strict().refine(({ from, to }) => !from || !to || from <= to, {
