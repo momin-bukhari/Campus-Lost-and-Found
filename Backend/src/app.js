@@ -3,6 +3,7 @@ import { errorHandler, notFound } from "./middleware/errors.js";
 import { requestId } from "./middleware/request-id.js";
 import authRoutes from "./modules/auth/routes/auth.routes.js";
 import accountLookupRoutes from "./modules/directory/routes/account-lookup.routes.js";
+import deskFoundItemRoutes from "./modules/found-items/desk-found-item.routes.js";
 import foundItemRoutes from "./modules/found-items/found-item.routes.js";
 import lostRequestRoutes from "./modules/lost-requests/routes/lost-request.routes.js";
 import referenceRoutes from "./modules/reference-data/routes/reference.routes.js";
@@ -19,6 +20,7 @@ export function createApp({ photoStore } = {}) {
   app.use("/api/v1", lostRequestRoutes);
   app.use("/api/v1", foundItemRoutes);
   app.use("/api/v1", accountLookupRoutes);
+  app.use("/api/v1", deskFoundItemRoutes);
   app.use("/api/v1", referenceRoutes);
   app.use("/api/v1", createUploadRouter({ store: photoStore }));
 

@@ -2,17 +2,11 @@ import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../middleware/errors.js";
 import { replayCommand, runSerializableCommand, saveCommand } from "../../services/command-replay.js";
 import { attachStagedPhoto } from "../../services/file-storage/staged-photos.js";
+import { DAY_MS, foundItemInclude as include, foundPhotos, foundReference, queueClassification, requireFoundReference } from "./found-item.data.js";
 import { decodeCursor } from "./found-item.validation.js";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 const DAILY_LIMIT = 20;
-const historyActions = ["found_item.create", "found_item.edit", "found_item.withdraw"];
-const include = {
-  foundLocation: { select: { id: true, name: true, schoolId: true } },
-  desk: { select: { id: true, name: true, locationId: true } },
-  category: { select: { id: true, name: true, icon: true } },
-  photos: { where: { removedAt: null }, orderBy: { slot: "asc" }, select: { id: true, slot: true } },
-};
+const historyActions = ["found_item.create", "found_item.edit", "found_item.withdraw", "found_item.dropoff_confirmed", "found_item.dropoff_not_found"];
 
 function canChange(record) {
   return !record.verifiedAt && ["IN_PLACE", "PENDING_DESK"].includes(record.status);
@@ -21,7 +15,7 @@ function canChange(record) {
 function present(record, user, now = new Date()) {
   return {
     id: record.id,
-    referenceNumber: `FR-${String(record.referenceNumber).padStart(5, "0")}`,
+    referenceNumber: foundReference(record.referenceNumber),
     status: record.status,
     disposition: record.handInMethod ? "DROP_OFF" : "IN_PLACE",
     handInMethod: record.handInMethod,
@@ -40,12 +34,7 @@ function present(record, user, now = new Date()) {
     listingExpired: record.visibleUntil <= now,
     version: record.version,
     allowedActions: user.status === "ACTIVE" && canChange(record) ? ["EDIT", "WITHDRAW"] : [],
-    photos: record.photos.map(({ id, slot }) => ({
-      id,
-      slot,
-      url: `/api/v1/photos/${id}?size=full`,
-      thumbnailUrl: `/api/v1/photos/${id}?size=thumb`,
-    })),
+    photos: foundPhotos(record.photos),
   };
 }
 
@@ -64,14 +53,6 @@ function audit(tx, user, record, action) {
     subjectId: record.id,
     details: { status: record.status, version: record.version },
   } });
-}
-
-function requireReference(record, path) {
-  if (!record?.isActive) {
-    throw new AppError(422, "INVALID_REFERENCE", "The selected reference does not exist or is inactive.", [
-      { path, message: "Select an active option." },
-    ]);
-  }
 }
 
 export const foundItemService = {
@@ -97,10 +78,10 @@ export const foundItemService = {
       }
 
       const location = await tx.location.findUnique({ where: { id: input.foundLocationId }, select: { isActive: true } });
-      requireReference(location, "foundLocationId");
+      requireFoundReference(location, "foundLocationId");
       if (input.deskId) {
         const desk = await tx.desk.findUnique({ where: { id: input.deskId }, select: { isActive: true } });
-        requireReference(desk, "deskId");
+        requireFoundReference(desk, "deskId");
       }
 
       const record = await tx.foundItem.create({ data: {
@@ -120,11 +101,7 @@ export const foundItemService = {
       for (const [index, handle] of input.photoHandles.entries()) {
         await attachStagedPhoto(tx, { handle, uploaderId: user.id, purpose: "FOUND", parentId: record.id, slot: index + 1, now });
       }
-      await tx.outboxJob.create({ data: {
-        eventKey: `found-item.classify:${record.id}:${record.photoRevision}`,
-        kind: "CLASSIFY_FOUND_ITEM",
-        payload: { foundItemId: record.id, photoRevision: record.photoRevision },
-      } });
+      await queueClassification(tx, record);
       await audit(tx, user, record, "found_item.create");
 
       const saved = await findOwned(tx, user, record.id);

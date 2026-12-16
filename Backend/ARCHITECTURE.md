@@ -16,7 +16,8 @@ Each checked item covers the scope named on that line. The HTTP contract below d
 - [ ] **Lost-request additions.** Photos, history and allowed actions in responses, duplicate warnings, staff notes and close-on-behalf, scheduled expiry, reminders and handover-linked closure. Match links and suggestions depend on matching.
 - [ ] **Public summary and reporter views.** Public return counts, reporter dashboard and combined activity endpoint.
 - [x] **Reporter found-item intake (`found-items`).** In-place reports and pending drop-offs, private photos, queued classification, owner list and history, pre-verification edit and withdrawal.
-- [ ] **Desk intake and catalogue (`found-items`).** Browse and search, custody, verification, sightings and stock operations.
+- [x] **Desk pending drop-offs (`found-items`).** Scoped pending queue and single-item verification, physical tags, internal notes, and persisted finder outcomes.
+- [ ] **Desk intake and catalogue (`found-items`).** Direct receipt and on-behalf filing, browse and search, bulk verification, sightings and stock operations.
 - [ ] **Claims (`claims`).** Create, list, withdraw and scoped desk review.
 - [ ] **Handovers (`handovers`).** Pickup preview and completion, receipts, history, corrections and reversals.
 - [ ] **Matching (`matching`) and classification.** Classification worker, match computation, suggestions and dismissals.

@@ -270,6 +270,76 @@ describe("private photos with PostgreSQL", () => {
     assert.notEqual(secondPage[0].id, firstPage.data[0].id);
   });
 
+  it("queues only a desk's pending drop-offs and verifies custody exactly once", async () => {
+    async function createDropoff() {
+      const { handle } = await json(await upload(reporter, "found"), 201);
+      return json(await api("/found-items", {
+        method: "POST", token: reporter, key: randomUUID(), body: {
+          disposition: "DROP_OFF", deskId: fixtures.sharedDesk.id, handInMethod: "HAND_TO_ADMIN",
+          foundLocationId: fixtures.lossLocation.id, photoHandles: [handle],
+        },
+      }), 201);
+    }
+    const first = await createDropoff();
+    const second = await createDropoff();
+    const older = new Date(Date.now() - 50 * 3_600_000);
+    await db.foundItem.update({ where: { id: first.id }, data: { createdAt: older } });
+    const deskPath = `/desks/${fixtures.sharedDesk.id}`;
+    const queue = await api(`${deskPath}/pending?pageSize=1`, { token: sharedOperator });
+    assert.equal(queue.status, 200);
+    const { data: [oldest], pageInfo } = await queue.json();
+    assert.equal(pageInfo.total, 2);
+    assert.equal(oldest.id, first.id);
+    assert.equal(oldest.ageBand, "URGENT");
+    assert.match(oldest.photos[0].url, new RegExp(fixtures.sharedDesk.id));
+    const next = await json(await api(`${deskPath}/pending?pageSize=1&cursor=${pageInfo.nextCursor}`, { token: sharedOperator }), 200);
+    assert.equal(next[0].id, second.id);
+    const urgent = await json(await api(`${deskPath}/pending?age=URGENT&finderId=${fixtures.reporter.id}`, { token: sharedOperator }), 200);
+    assert.deepEqual(urgent.map(({ id }) => id), [first.id]);
+    assert.equal((await api(`${deskPath}/pending`, { token: otherOperator })).status, 404);
+    const otherDesk = `/desks/${fixtures.otherDesk.id}`;
+    assert.deepEqual(await json(await api(`${otherDesk}/pending`, { token: otherOperator }), 200), []);
+
+    const path = `${deskPath}/items/${first.id}/verify`;
+    const added = await json(await upload(sharedOperator, "found"), 201);
+    const command = { token: sharedOperator, method: "POST", key: randomUUID(), body: {
+      expectedVersion: first.version, outcome: "PRESENT", shelf: "A-1", categoryId: fixtures.category.id, note: "Checked on arrival.",
+      photos: [{ id: first.photos[0].id }, { handle: added.handle }],
+    } };
+    assert.equal((await api(`${otherDesk}/items/${first.id}/verify`, { ...command, token: otherOperator })).status, 404);
+    const losing = { ...command, key: randomUUID() };
+    const results = await Promise.all([command, losing].map((request) => api(path, request)));
+    const winner = results.findIndex((response) => response.status === 200);
+    assert.ok(winner >= 0);
+    const held = await json(results[winner], 200);
+    assert.equal((await json(results[1 - winner], 409)).code, "STALE_VERSION");
+    assert.deepEqual(await json(await api(path, [command, losing][winner]), 200), held);
+    assert.equal(held.status, "HELD_AT_DESK");
+    assert.equal(held.version, first.version + 1);
+    assert.equal(held.foundLocation.id, fixtures.lossLocation.id);
+    assert.equal(held.shelf, "A-1");
+    assert.equal(held.classificationStatus, "CORRECTED");
+    assert.equal(held.photos.length, 2);
+    assert.match(held.physicalTag, /^[A-Z0-9]+-\d{4}-0001$/);
+    assert.equal(Date.parse(held.visibleUntil) - Date.parse(held.verifiedAt), 30 * 86_400_000);
+    assert.equal(await db.internalNote.count({ where: { foundItemId: first.id, authorId: fixtures.sharedOperator.id } }), 1);
+    assert.equal(await db.inboxEntry.count({ where: { userId: fixtures.reporter.id, type: "DROPOFF_CONFIRMED" } }), 1);
+
+    const missing = await json(await api(`${deskPath}/items/${second.id}/verify`, {
+      token: sharedOperator, method: "POST", key: randomUUID(),
+      body: { expectedVersion: second.version, outcome: "NOT_FOUND", reason: "Shelf and counter checked." },
+    }), 200);
+    assert.equal(missing.status, "NOT_FOUND_AT_DESK");
+    assert.equal(missing.physicalTag, null);
+    assert.equal(missing.visibleUntil, second.visibleUntil);
+    assert.equal(await db.inboxEntry.count({ where: { userId: fixtures.reporter.id, type: "DROPOFF_NOT_FOUND" } }), 1);
+    assert.equal(await db.outboxJob.count({ where: { kind: "EMAIL_DROPOFF_OUTCOME" } }), 2);
+    assert.deepEqual(await json(await api(`${deskPath}/pending`, { token: sharedOperator }), 200), []);
+    const owner = await json(await api(`/me/found-items/${second.id}`, { token: reporter }), 200);
+    assert.equal(owner.history.at(-1).action, "found_item.dropoff_not_found");
+    assert.equal(owner.history.at(-1).details, undefined);
+  });
+
   it("enforces the daily found-report limit when two submissions race for the last slot", async () => {
     const finderId = fixtures.reporter.id;
     const now = new Date();

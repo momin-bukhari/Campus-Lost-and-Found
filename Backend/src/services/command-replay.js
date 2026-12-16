@@ -37,7 +37,8 @@ export async function runSerializableCommand(db, command) {
       const target = error.meta?.target;
       const duplicateKey = error.code === "P2002" && Array.isArray(target)
         && ["actorId", "route", "key"].every((field) => target.includes(field));
-      if (error.code !== "P2034" && !duplicateKey) throw error;
+      const postgresConflict = error.code === "P2010" && ["40001", "40P01"].includes(error.meta?.code);
+      if (error.code !== "P2034" && !postgresConflict && !duplicateKey) throw error;
       if (retry >= 2) throw new AppError(409, "RETRY_COMMAND", "Retry this operation with the same idempotency key.");
     }
   }

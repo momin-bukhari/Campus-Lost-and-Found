@@ -1,0 +1,38 @@
+import { AppError } from "../../middleware/errors.js";
+
+export const DAY_MS = 24 * 60 * 60 * 1000;
+export const foundItemInclude = {
+  foundLocation: { select: { id: true, name: true, schoolId: true } },
+  desk: { select: { id: true, name: true, locationId: true } },
+  category: { select: { id: true, name: true, icon: true } },
+  photos: { where: { removedAt: null }, orderBy: { slot: "asc" }, select: { id: true, slot: true } },
+};
+
+export function foundReference(number) {
+  return `FR-${String(number).padStart(5, "0")}`;
+}
+
+export function foundPhotos(photos, deskId) {
+  const scope = deskId ? `&deskId=${deskId}` : "";
+  return photos.map(({ id, slot }) => ({
+    id, slot,
+    url: `/api/v1/photos/${id}?size=full${scope}`,
+    thumbnailUrl: `/api/v1/photos/${id}?size=thumb${scope}`,
+  }));
+}
+
+export function requireFoundReference(record, path) {
+  if (!record?.isActive) {
+    throw new AppError(422, "INVALID_REFERENCE", "The selected reference does not exist or is inactive.", [
+      { path, message: "Select an active option." },
+    ]);
+  }
+}
+
+export function queueClassification(tx, record) {
+  return tx.outboxJob.create({ data: {
+    eventKey: `found-item.classify:${record.id}:${record.photoRevision}`,
+    kind: "CLASSIFY_FOUND_ITEM",
+    payload: { foundItemId: record.id, photoRevision: record.photoRevision },
+  } });
+}

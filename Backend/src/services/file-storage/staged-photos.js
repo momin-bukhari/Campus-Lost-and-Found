@@ -29,6 +29,29 @@ export async function attachStagedPhoto(tx, { handle, uploaderId, purpose, paren
   return photo.id;
 }
 
+export async function replaceReportPhotos(tx, { record, photos, uploaderId, purpose, now }) {
+  const current = new Set(record.photos.map(({ id }) => id));
+  const parent = purpose === "LOST" ? { lostRequestId: record.id } : { foundItemId: record.id };
+  if (photos.some(({ id }) => id && !current.has(id))) {
+    const report = purpose === "LOST" ? "lost request" : "found report";
+    throw new AppError(422, "INVALID_PHOTO", `A retained photo must belong to this ${report}.`);
+  }
+  if (current.size) {
+    await tx.reportPhoto.updateMany({ where: { ...parent, removedAt: null }, data: { removedAt: now } });
+  }
+  const ids = [];
+  for (const [index, { id, handle }] of photos.entries()) {
+    const slot = index + 1;
+    if (id) {
+      await tx.reportPhoto.update({ where: { id }, data: { slot, removedAt: null } });
+      ids.push(id);
+    } else {
+      ids.push(await attachStagedPhoto(tx, { handle, uploaderId, purpose, parentId: record.id, slot, now }));
+    }
+  }
+  return ids;
+}
+
 export async function cleanupStagedPhotos({ db, store, now = new Date() }) {
   let removed = 0;
   // Delete expired rows first. A concurrent report save can only adopt an unexpired,
