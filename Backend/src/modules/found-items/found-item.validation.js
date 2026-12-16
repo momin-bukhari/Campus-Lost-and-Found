@@ -5,7 +5,7 @@ const uuid = z.string().uuid();
 const dateTime = z.string().datetime({ offset: true }).transform((value) => new Date(value));
 const description = z.string().trim().max(500).nullable();
 const version = z.number().int().positive().max(2_147_483_647);
-const fields = {
+export const foundIntakeFields = {
   foundLocationId: uuid,
   foundAt: dateTime.optional(),
   description: description.optional(),
@@ -18,9 +18,9 @@ const fields = {
 };
 
 export const createFoundItem = z.discriminatedUnion("disposition", [
-  z.object({ ...fields, disposition: z.literal("IN_PLACE") }).strict(),
+  z.object({ ...foundIntakeFields, disposition: z.literal("IN_PLACE") }).strict(),
   z.object({
-    ...fields,
+    ...foundIntakeFields,
     disposition: z.literal("DROP_OFF"),
     deskId: uuid,
     handInMethod: z.enum(["HAND_TO_ADMIN", "LEFT_UNATTENDED"]),

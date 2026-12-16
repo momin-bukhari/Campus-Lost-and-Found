@@ -2,22 +2,28 @@ import { Router } from "express";
 import { authenticate, requireActive, requireRole } from "../../middleware/auth.js";
 import { requireIdempotencyKey } from "../../middleware/idempotency.js";
 import { validate } from "../../middleware/validate.js";
-import { pendingAtDesk, verifyAtDesk } from "./desk-found-item.service.js";
-import { deskFoundItemParams, deskParams, pendingQuery, verifyDropoff } from "./desk-found-item.validation.js";
+import { createAtDesk, pendingAtDesk, verifyAtDesk } from "./desk-found-item.service.js";
+import { deskFoundItemParams, deskIntake, deskParams, pendingQuery, verifyDropoff } from "./desk-found-item.validation.js";
 
 const router = Router();
 const staff = [authenticate, requireRole("DESK_OPERATOR", "SUPER_ADMIN")];
+const staffWrite = [...staff, requireActive, requireIdempotencyKey];
 
 router.get("/desks/:deskId/pending", ...staff, validate(deskParams, "params"), validate(pendingQuery, "query"), async (req, res) => {
   res.set("Cache-Control", "no-store").json(await pendingAtDesk(req.user, req.params.deskId, req.validatedQuery));
 });
 
 router.post("/desks/:deskId/items/:id/verify",
-  ...staff, requireActive, requireIdempotencyKey, validate(deskFoundItemParams, "params"), validate(verifyDropoff),
+  ...staffWrite, validate(deskFoundItemParams, "params"), validate(verifyDropoff),
   async (req, res) => {
     const { deskId, id } = req.params;
     const data = await verifyAtDesk(req.user, deskId, id, req.body, req.get("idempotency-key"));
     res.set("Cache-Control", "no-store").json({ data });
   });
+
+router.post("/desks/:deskId/items", ...staffWrite, validate(deskParams, "params"), validate(deskIntake), async (req, res) => {
+  const data = await createAtDesk(req.user, req.params.deskId, req.body, req.get("idempotency-key"));
+  res.set("Cache-Control", "no-store").status(201).json({ data });
+});
 
 export default router;

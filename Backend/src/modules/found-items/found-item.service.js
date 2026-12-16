@@ -1,12 +1,16 @@
 import { prisma } from "../../config/prisma.js";
 import { AppError } from "../../middleware/errors.js";
 import { replayCommand, runSerializableCommand, saveCommand } from "../../services/command-replay.js";
-import { attachStagedPhoto } from "../../services/file-storage/staged-photos.js";
-import { DAY_MS, foundItemInclude as include, foundPhotos, foundReference, queueClassification, requireFoundReference } from "./found-item.data.js";
+import {
+  DAY_MS, checkFoundQuota, checkFoundTime, foundItemInclude as include, foundPhotos, foundReference, lockFinder,
+  persistFoundIntake, requireFoundReference,
+} from "./found-item.data.js";
 import { decodeCursor } from "./found-item.validation.js";
 
-const DAILY_LIMIT = 20;
-const historyActions = ["found_item.create", "found_item.edit", "found_item.withdraw", "found_item.dropoff_confirmed", "found_item.dropoff_not_found"];
+const historyActions = [
+  "found_item.create", "found_item.edit", "found_item.withdraw", "found_item.direct_receipt",
+  "found_item.dropoff_confirmed", "found_item.dropoff_not_found",
+];
 
 function canChange(record) {
   return !record.verifiedAt && ["IN_PLACE", "PENDING_DESK"].includes(record.status);
@@ -59,23 +63,14 @@ export const foundItemService = {
   create(user, input, key) {
     const route = "POST:/found-items";
     return runSerializableCommand(prisma, async (tx) => {
-      await tx.$queryRaw`SELECT id FROM campus."User" WHERE id = ${user.id}::uuid FOR UPDATE`;
+      await lockFinder(tx, user.id);
       const cached = await replayCommand(tx, user.id, route, key, input);
       if (cached) return cached;
 
       const now = new Date();
-      if (input.foundAt && input.foundAt > now) {
-        throw new AppError(422, "VALIDATION_ERROR", "Request validation failed.", [{ path: "foundAt", message: "Must not be in the future." }]);
-      }
-      const start = new Date(now);
-      start.setUTCHours(0, 0, 0, 0);
-      const count = await tx.foundItem.count({ where: {
-        finderId: user.id,
-        createdAt: { gte: start, lt: new Date(start.getTime() + DAY_MS) },
-      } });
-      if (count >= DAILY_LIMIT) {
-        throw new AppError(409, "FOUND_REPORT_LIMIT", "You can file up to 20 found reports per UTC day.");
-      }
+      checkFoundTime(input.foundAt, now);
+      const settings = await tx.campusSettings.findUniqueOrThrow({ where: { id: 1 } });
+      await checkFoundQuota(tx, user.id, now, settings.maxDailyFinds);
 
       const location = await tx.location.findUnique({ where: { id: input.foundLocationId }, select: { isActive: true } });
       requireFoundReference(location, "foundLocationId");
@@ -84,24 +79,23 @@ export const foundItemService = {
         requireFoundReference(desk, "deskId");
       }
 
-      const record = await tx.foundItem.create({ data: {
-        finderId: user.id,
-        filedById: user.id,
-        foundLocationId: input.foundLocationId,
-        deskId: input.deskId,
-        handInMethod: input.handInMethod,
-        status: input.disposition === "DROP_OFF" ? "PENDING_DESK" : "IN_PLACE",
-        description: input.description,
-        locationNote: input.locationNote,
-        participantType: input.participantType,
-        foundAt: input.foundAt ?? now,
-        createdAt: now,
-        visibleUntil: new Date(now.getTime() + 30 * DAY_MS),
-      } });
-      for (const [index, handle] of input.photoHandles.entries()) {
-        await attachStagedPhoto(tx, { handle, uploaderId: user.id, purpose: "FOUND", parentId: record.id, slot: index + 1, now });
-      }
-      await queueClassification(tx, record);
+      const record = await persistFoundIntake(tx, {
+        actorId: user.id, photoHandles: input.photoHandles, now,
+        data: {
+          finderId: user.id,
+          filedById: user.id,
+          foundLocationId: input.foundLocationId,
+          deskId: input.deskId,
+          handInMethod: input.handInMethod,
+          status: input.disposition === "DROP_OFF" ? "PENDING_DESK" : "IN_PLACE",
+          description: input.description,
+          locationNote: input.locationNote,
+          participantType: input.participantType,
+          foundAt: input.foundAt ?? now,
+          createdAt: now,
+          visibleUntil: new Date(now.getTime() + settings.visibilityDays * DAY_MS),
+        },
+      });
       await audit(tx, user, record, "found_item.create");
 
       const saved = await findOwned(tx, user, record.id);

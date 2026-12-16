@@ -340,6 +340,65 @@ describe("private photos with PostgreSQL", () => {
     assert.equal(owner.history.at(-1).details, undefined);
   });
 
+  it("files direct receipts with unique tags and files on behalf without manufacturing a user", async () => {
+    const path = `/desks/${fixtures.otherDesk.id}/items`;
+    const unknownPhoto = await json(await upload(otherOperator, "found"), 201);
+    const linkedPhoto = await json(await upload(otherOperator, "found"), 201);
+    const walkInPhoto = await json(await upload(otherOperator, "found"), 201);
+    const baseCommand = { token: otherOperator, method: "POST" };
+    const unknown = { ...baseCommand, key: randomUUID(), body: {
+      mode: "DIRECT_RECEIPT", foundLocationId: fixtures.lossLocation.id, photoHandles: [unknownPhoto.handle], shelf: "B2",
+    } };
+    const linked = { ...baseCommand, key: randomUUID(), body: {
+      ...unknown.body, finderId: fixtures.reporter.id, photoHandles: [linkedPhoto.handle],
+    } };
+    assert.equal((await api(path, { ...unknown, token: sharedOperator })).status, 404);
+    const invalidFinder = await api(path, { ...linked, body: { ...linked.body, finderId: fixtures.unverified.id } });
+    assert.equal((await json(invalidFinder, 422)).code, "INVALID_REFERENCE");
+    const invalidPhoto = await api(path, {
+      ...unknown, body: { ...unknown.body, photoHandles: [unknownPhoto.handle, randomUUID()] },
+    });
+    assert.equal((await json(invalidPhoto, 422)).code, "INVALID_UPLOAD");
+    assert.equal((await db.stagedUpload.findUnique({ where: { id: unknownPhoto.handle } })).consumedAt, null);
+    assert.equal(await db.deskTagCounter.count({ where: { deskId: fixtures.otherDesk.id } }), 0);
+
+    const [anonymousReceipt, linkedReceipt] = await Promise.all([unknown, linked].map(async (command) => {
+      return json(await api(path, command), 201);
+    }));
+    assert.equal(anonymousReceipt.status, "HELD_AT_DESK");
+    assert.equal(anonymousReceipt.finder, null);
+    assert.equal(anonymousReceipt.shelf, "B2");
+    assert.equal(anonymousReceipt.foundLocation.id, fixtures.lossLocation.id);
+    assert.equal(anonymousReceipt.desk.id, fixtures.otherDesk.id);
+    assert.deepEqual([anonymousReceipt, linkedReceipt].map(({ physicalTag }) => physicalTag.split("-").at(-1)).sort(), ["0001", "0002"]);
+    assert.deepEqual(await json(await api(path, unknown), 201), anonymousReceipt);
+    const owner = await json(await api(`/me/found-items/${linkedReceipt.id}`, { token: reporter }), 200);
+    assert.equal(owner.history[0].action, "found_item.direct_receipt");
+    assert.equal(owner.allowedActions.length, 0);
+    assert.equal((await api(photoPath(linkedReceipt.photos[0].id), { token: reporter })).status, 200);
+
+    const people = await db.user.count();
+    const walkIn = { ...baseCommand, key: randomUUID(), body: {
+      mode: "ON_BEHALF", disposition: "DROP_OFF", handInMethod: "LEFT_UNATTENDED",
+      foundLocationId: fixtures.lossLocation.id, photoHandles: [walkInPhoto.handle],
+    } };
+    assert.equal((await api(path, walkIn)).status, 422);
+    const pending = await json(await api(path, {
+      ...walkIn, body: { ...walkIn.body, contactName: "Walk-in finder", contactEmail: "WALKIN@example.test" },
+    }), 201);
+    assert.equal(pending.status, "PENDING_DESK");
+    assert.equal(pending.finder, null);
+    assert.equal(pending.physicalTag, null);
+    assert.equal(pending.contact.email, "walkin@example.test");
+    assert.equal(await db.user.count(), people);
+    const queue = await json(await api(`/desks/${fixtures.otherDesk.id}/pending?source=DESK`, { token: otherOperator }), 200);
+    assert.deepEqual(queue.map(({ id }) => id), [pending.id]);
+    const jobs = await db.outboxJob.count({ where: {
+      eventKey: { in: [anonymousReceipt, linkedReceipt, pending].map(({ id }) => `found-item.classify:${id}:1`) },
+    } });
+    assert.equal(jobs, 3);
+  });
+
   it("enforces the daily found-report limit when two submissions race for the last slot", async () => {
     const finderId = fixtures.reporter.id;
     const now = new Date();

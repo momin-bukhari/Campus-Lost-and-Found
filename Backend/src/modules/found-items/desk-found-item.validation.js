@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { foundIntakeFields } from "./found-item.validation.js";
 
 const uuid = z.string().uuid().transform((value) => value.toLowerCase());
 const dateTime = z.string().datetime({ offset: true }).transform((value) => new Date(value));
@@ -41,3 +42,30 @@ export const verifyDropoff = z.discriminatedUnion("outcome", [
   }).strict(),
   z.object({ ...verificationFields, outcome: z.literal("NOT_FOUND") }).strict(),
 ]);
+
+const participant = {
+  finderId: uuid.optional(),
+  contactName: readableText(120).optional(),
+  contactEmail: z.string().trim().email().max(254).transform((email) => email.toLowerCase()).optional(),
+  contactPhone: z.string().trim().min(5).max(40).optional(),
+};
+const onBehalf = { ...foundIntakeFields, ...participant, mode: z.literal("ON_BEHALF") };
+export const deskIntake = z.union([
+  z.object({
+    ...foundIntakeFields, ...participant, mode: z.literal("DIRECT_RECEIPT"),
+    shelf: readableText(120).optional(),
+  }).strict(),
+  z.object({ ...onBehalf, disposition: z.literal("IN_PLACE") }).strict(),
+  z.object({
+    ...onBehalf, disposition: z.literal("DROP_OFF"),
+    handInMethod: z.enum(["HAND_TO_ADMIN", "LEFT_UNATTENDED"]),
+  }).strict(),
+]).superRefine((value, context) => {
+  const hasContact = value.contactName || value.contactEmail || value.contactPhone;
+  if (value.finderId && hasContact) {
+    context.addIssue({ code: "custom", path: ["finderId"], message: "Use a linked account or walk-in details." });
+  }
+  if (!value.finderId && !value.contactName && (hasContact || value.mode === "ON_BEHALF")) {
+    context.addIssue({ code: "custom", path: ["contactName"], message: "Provide the walk-in's name." });
+  }
+});
