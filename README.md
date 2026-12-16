@@ -78,7 +78,9 @@ Start `npm run worker:email` from `Backend/` alongside the API. To check real de
 
 ## Private photos
 
-The API stores sanitized JPEGs and thumbnails in `Backend/.private-uploads` by default. Set `UPLOAD_ROOT` to a persistent private directory shared by the API and cleanup worker. Keep it outside the frontend document root. Run `npm run worker:uploads` alongside the API to sweep expired handles and orphaned files every five minutes. Run `npm run uploads:cleanup` for a single pass.
+To store report photos in Supabase, create a private Storage bucket that allows `image/jpeg` and set `SUPABASE_URL`, `SUPABASE_STORAGE_BUCKET`, and `SUPABASE_SECRET_KEY` in `Backend/.env` or the backend deployment secrets. Use the same settings for the API and cleanup worker. The API authorizes each photo read and serves the bytes itself. Keep the bucket closed to direct client access.
+
+With all three Supabase settings empty, new uploads use `Backend/.private-uploads` or the directory given by `UPLOAD_ROOT`. If you enable Supabase on an existing deployment, keep that private directory available for earlier photos. Run `npm run worker:uploads` alongside the API to sweep expired handles and orphaned files every five minutes. Run `npm run uploads:cleanup` for a single pass.
 
 The authenticated `POST /api/v1/uploads` endpoint accepts one JPEG, PNG, WebP, or HEIC file up to 8 MiB. Use multipart `file` and `purpose=lost` or `purpose=found`. For a lost request, include up to three `{ "handle": "…" }` entries in `photos`. The handles expire after one hour. Fetch the returned photo URLs with a bearer token. [Lost request API](Backend/src/modules/lost-requests/README.md#photos)
 

@@ -1,6 +1,8 @@
 import { env } from "./config/env.js";
-import app from "./app.js";
+import { createApp } from "./app.js";
+import { createConfiguredPhotoStore } from "./services/file-storage/photo-store.js";
 
+const app = createApp({ photoStore: createConfiguredPhotoStore(env) });
 const server = app.listen(env.PORT, () => {
   console.log(`Backend listening on port ${env.PORT}`);
 });

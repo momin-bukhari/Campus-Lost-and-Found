@@ -9,6 +9,16 @@ const envSchema = z.object({
   DATABASE_URL: z.string().url("DATABASE_URL must be a valid URL"),
   JWT_SECRET: z.string().min(32, "JWT_SECRET must contain at least 32 characters"),
   DIRECT_URL: z.string().url().optional(),
+  SUPABASE_URL: z.literal("").or(z.string().url().startsWith("https://")).optional(),
+  SUPABASE_SECRET_KEY: z.string().optional(),
+  SUPABASE_STORAGE_BUCKET: z.string().optional(),
+}).superRefine((values, context) => {
+  const storageSettings = ["SUPABASE_URL", "SUPABASE_SECRET_KEY", "SUPABASE_STORAGE_BUCKET"];
+  if (storageSettings.some((key) => values[key])) {
+    for (const key of storageSettings) {
+      if (!values[key]) context.addIssue({ code: "custom", path: [key], message: "Required when Supabase Storage is configured" });
+    }
+  }
 });
 
 const parsed = envSchema.safeParse(process.env);

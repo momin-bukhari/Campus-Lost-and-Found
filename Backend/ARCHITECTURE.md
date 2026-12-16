@@ -20,7 +20,7 @@ Each checked item covers the scope named on that line. The HTTP contract below d
 - [ ] **Handovers (`handovers`).** Pickup preview and completion, receipts, history, corrections and reversals.
 - [ ] **Matching (`matching`) and classification.** Classification worker, match computation, suggestions and dismissals.
 - [ ] **Notifications (`notifications`) and email.** Inbox API, email provider integration and workers to deliver queued messages, including signup verification and password resets.
-- [x] **Uploads and file storage.** Authenticated staging, image sanitization and thumbnails, transactional lost-request photo attachment, parent-scoped reads, and a cleanup worker. The current filesystem adapter uses a private directory. [Storage setup](../README.md#private-photos)
+- [x] **Uploads and file storage.** Authenticated staging, image sanitization and thumbnails, transactional lost-request photo attachment, parent-scoped reads, and a cleanup worker. Deployments can store photos in a private Supabase bucket, with a local filesystem option for development. [Storage setup](../README.md#private-photos)
 - [ ] **Directory (`directory`).** Exact-email lookup for desk filing and pickup.
 - [ ] **Desk administration and campus setup (`admin`).** Desk dashboard, scoped search and people views, flags, operator provisioning, reference management and settings.
 - [ ] **Audit reads and exports (`audit`).** Scoped audit queries and protected exports.

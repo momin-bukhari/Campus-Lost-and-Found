@@ -1,10 +1,10 @@
-import "../config/env.js";
+import { env } from "../config/env.js";
 import { setTimeout as sleep } from "node:timers/promises";
 import { prisma } from "../config/prisma.js";
-import { createPhotoStore } from "../services/file-storage/photo-store.js";
+import { createConfiguredPhotoStore } from "../services/file-storage/photo-store.js";
 import { cleanupStagedPhotos } from "../services/file-storage/staged-photos.js";
 
-const store = createPhotoStore();
+const store = createConfiguredPhotoStore(env);
 const watch = process.argv.includes("--watch");
 const stop = new globalThis.AbortController();
 process.once("SIGINT", () => stop.abort());

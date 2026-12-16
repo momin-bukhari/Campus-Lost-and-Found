@@ -4,9 +4,8 @@ import { AppError } from "../../middleware/errors.js";
 const UPLOAD_LIFETIME_MS = 60 * 60 * 1_000;
 
 export async function stagePhoto({ db, store, images, user, purpose }) {
-  const storagePath = randomUUID();
   const expiresAt = new Date(Date.now() + UPLOAD_LIFETIME_MS);
-  await store.put(storagePath, images);
+  const storagePath = await store.put(randomUUID(), images);
   const row = await db.stagedUpload.create({
     data: { uploaderId: user.id, purpose, expiresAt, storagePath },
     select: { id: true, expiresAt: true },
