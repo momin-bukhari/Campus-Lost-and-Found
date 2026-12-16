@@ -63,6 +63,57 @@ describe("lost requests with PostgreSQL", () => {
     };
   }
 
+  it("limits exact-email lookup to authorized desks and audits minimal verified account results", async () => {
+    const path = `/desks/${fixtures.sharedDesk.id}/account-lookup`;
+    const token = await accessToken(fixtures.sharedOperator);
+    const command = { method: "POST", token, body: { email: ` ${fixtures.reporter.email.toUpperCase()} `, purpose: "FILING" } };
+    assert.equal((await request(path, { ...command, token: await accessToken(fixtures.reporter) })).status, 403);
+    assert.equal((await request(path, { ...command, token: await accessToken(fixtures.otherOperator) })).status, 404);
+    assert.equal((await request(path, { ...command, body: { ...command.body, purpose: "OTHER" } })).status, 422);
+
+    assert.deepEqual(await request(path, command), {
+      status: 200, body: { data: { id: fixtures.reporter.id, name: "Reporter", status: "ACTIVE" } },
+    });
+    for (const email of [fixtures.unverified.email, fixtures.sharedOperator.email, "nonexistent@example.test"]) {
+      assert.deepEqual(await request(path, { ...command, body: { email, purpose: "PICKUP" } }), {
+        status: 200, body: { data: null },
+      });
+    }
+    const audit = await prisma.auditEvent.findMany({
+      where: { action: "desk.account_lookup", deskId: fixtures.sharedDesk.id, actorId: fixtures.sharedOperator.id },
+      select: { details: true },
+    });
+    assert.deepEqual(audit.find(({ details }) => details.purpose === "FILING").details, {
+      purpose: "FILING", reporterId: fixtures.reporter.id,
+    });
+    assert.equal(audit.filter(({ details }) => details.purpose === "PICKUP" && details.reporterId === null).length, 3);
+  });
+
+  it("shares the account lookup limit across desks and concurrent requests", async () => {
+    const token = await accessToken(fixtures.overlappingOperator);
+    const path = `/desks/${fixtures.sharedDesk.id}/account-lookup`;
+    const otherPath = `/desks/${fixtures.otherDesk.id}/account-lookup`;
+    const command = { method: "POST", token, body: { email: fixtures.restricted.email, purpose: "PICKUP" } };
+    for (let index = 0; index < 29; index += 1) {
+      const result = await request(path, command);
+      assert.equal(result.status, 200);
+      assert.equal(result.body.data.status, "RESTRICTED");
+    }
+    const attempts = await Promise.all([request(path, command), request(otherPath, command)]);
+    assert.deepEqual(attempts.map(({ status }) => status).sort(), [200, 429]);
+    const capped = await fetch(`${baseUrl}${otherPath}`, {
+      method: command.method,
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify(command.body),
+      signal: AbortSignal.timeout(10_000),
+    });
+    assert.equal(capped.status, 429);
+    assert.ok(Number(capped.headers.get("retry-after")) > 0);
+    assert.equal(await prisma.auditEvent.count({
+      where: { actorId: fixtures.overlappingOperator.id, action: "desk.account_lookup" },
+    }), 30);
+  });
+
   it("persists an owned request and its area, replays creation, and rejects a stale edit", async () => {
     const token = await accessToken(fixtures.reporter);
     const command = { method: "POST", token, body: createInput("Blue key ring"), key: randomUUID() };

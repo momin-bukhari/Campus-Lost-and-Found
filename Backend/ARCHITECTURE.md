@@ -22,7 +22,7 @@ Each checked item covers the scope named on that line. The HTTP contract below d
 - [ ] **Matching (`matching`) and classification.** Classification worker, match computation, suggestions and dismissals.
 - [ ] **Notifications (`notifications`) and email.** Inbox API, email provider integration and workers to deliver queued messages, including signup verification and password resets.
 - [x] **Uploads and file storage.** Authenticated staging, image sanitization and thumbnails, transactional lost-request photo attachment, parent-scoped reads, and a cleanup worker. Deployments can store photos in a private Supabase bucket, with a local filesystem option for development. [Storage setup](../README.md#private-photos)
-- [ ] **Directory (`directory`).** Exact-email lookup for desk filing and pickup.
+- [x] **Directory (`directory`).** Exact-email lookup for desk filing and pickup.
 - [ ] **Desk administration and campus setup (`admin`).** Desk dashboard, scoped search and people views, flags, operator provisioning, reference management and settings.
 - [ ] **Audit reads and exports (`audit`).** Scoped audit queries and protected exports.
 
@@ -135,7 +135,7 @@ The endpoints below require the DESK_OPERATOR or SUPER_ADMIN role and access to 
 | Method and path | Inputs → result |
 |---|---|
 | `GET D/dashboard`, `GET D/pending` | Dashboard returns held inventory, active/contested claims, pending counts and oldest age, a pending preview, awaiting pickup, new losses, upcoming listing expiry, General count, daily outcomes, hourly activity buckets and the latest 20 scoped audit entries. Use the same predicates as the drill-downs and compute today's counts in campus time. Pending returns oldest-first rows, reported age, source, hand-in mode, reporter, photo, location, version. Filters include age and finder. |
-| `POST D/account-lookup` | Exact normalized email plus filing/pickup purpose → verified reporter account ID, name and status, or empty. Rate-limit and audit lookup. Partial-name historical search uses D/search and returns associated people only. |
+| `POST D/account-lookup` | Exact normalized email plus purpose (`FILING` or `PICKUP`) → verified reporter account ID, name and status, or `data: null`. Staff can perform 30 lookups per 15 minutes across desks. The audit records the selected desk, purpose and matched account ID. Partial-name historical search uses D/search and returns associated people only. |
 | `GET D/items`, `GET D/items/{id}` | All in-scope stock including old/hidden and authorized in-place reports. Filters also support finderId and active claimantId for intake/handover selection. Detail includes contacts, photographs, shelf/tag, hand-in method, predicted and final category, notes, version and dated verification history. |
 | `POST D/items` | Find fields plus participant and mode. DIRECT_RECEIPT starts HELD_AT_DESK at D with optional shelf, immediate verification/tag. ON_BEHALF files IN_PLACE or PENDING_DESK as reported, with D as filing desk and D as selected destination for a drop-off. Return new item and intake result. |
 | `PATCH D/items/{id}`, `POST D/items/{id}/reclassify`, `POST D/items/{id}/notes` | Patch description, approved catalogue text, original location, shelf, final photo slots and/or categoryId (desk correction). Reclassify queues a worker run. Note accepts internal text and returns dated author entry. Rematch when category/location changes. |
