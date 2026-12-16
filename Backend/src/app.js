@@ -2,6 +2,7 @@ import express from "express";
 import { errorHandler, notFound } from "./middleware/errors.js";
 import { requestId } from "./middleware/request-id.js";
 import authRoutes from "./modules/auth/routes/auth.routes.js";
+import foundItemRoutes from "./modules/found-items/found-item.routes.js";
 import lostRequestRoutes from "./modules/lost-requests/routes/lost-request.routes.js";
 import referenceRoutes from "./modules/reference-data/routes/reference.routes.js";
 import { createUploadRouter } from "./modules/uploads/uploads.routes.js";
@@ -15,6 +16,7 @@ export function createApp({ photoStore } = {}) {
   app.use(express.json({ limit: "1mb" }));
   app.use("/api/v1", authRoutes);
   app.use("/api/v1", lostRequestRoutes);
+  app.use("/api/v1", foundItemRoutes);
   app.use("/api/v1", referenceRoutes);
   app.use("/api/v1", createUploadRouter({ store: photoStore }));
 

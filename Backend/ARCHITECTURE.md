@@ -15,7 +15,8 @@ Each checked item covers the scope named on that line. The HTTP contract below d
 - [x] **Audit writes for implemented flows.** Authentication and lost-request changes append audit events. [Authentication service](src/modules/auth/services/auth.service.js) · [Lost-request service](src/modules/lost-requests/services/lost-request.service.js)
 - [ ] **Lost-request additions.** Photos, history and allowed actions in responses, duplicate warnings, staff notes and close-on-behalf, scheduled expiry, reminders and handover-linked closure. Match links and suggestions depend on matching.
 - [ ] **Public summary and reporter views.** Public return counts, reporter dashboard and combined activity endpoint.
-- [ ] **Found items and catalogue (`found-items`).** Reporter and desk intake, browse and search, custody, verification, sightings and stock operations.
+- [x] **Reporter found-item intake (`found-items`).** In-place reports and pending drop-offs, private photos, queued classification, owner list and history, pre-verification edit and withdrawal.
+- [ ] **Desk intake and catalogue (`found-items`).** Browse and search, custody, verification, sightings and stock operations.
 - [ ] **Claims (`claims`).** Create, list, withdraw and scoped desk review.
 - [ ] **Handovers (`handovers`).** Pickup preview and completion, receipts, history, corrections and reversals.
 - [ ] **Matching (`matching`) and classification.** Classification worker, match computation, suggestions and dismissals.

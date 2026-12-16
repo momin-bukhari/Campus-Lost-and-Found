@@ -205,4 +205,90 @@ describe("private photos with PostgreSQL", () => {
     assert.equal((await api(photoPath(item, `?deskId=${fixtures.sharedDesk.id}`), { token: sharedOperator })).status, 200);
     assert.equal((await api(photoPath(item, `?deskId=${fixtures.otherDesk.id}`), { token: otherOperator })).status, 404);
   });
+
+  it("files a drop-off with private photos, queues classification once, and preserves owner history", async () => {
+    const staged = await json(await upload(reporter, "found"), 201);
+    const wrongPurpose = await json(await upload(reporter, "lost"), 201);
+    const command = {
+      method: "POST", token: reporter, key: randomUUID(),
+      body: {
+        disposition: "DROP_OFF", foundLocationId: fixtures.lossLocation.id, deskId: fixtures.otherDesk.id,
+        handInMethod: "LEFT_UNATTENDED", photoHandles: [staged.handle], description: "Brown wallet",
+      },
+    };
+    const invalid = await api("/found-items", {
+      ...command, body: { ...command.body, photoHandles: [staged.handle, wrongPurpose.handle] },
+    });
+    assert.equal((await json(invalid, 422)).code, "INVALID_UPLOAD");
+    assert.equal((await db.stagedUpload.findUnique({ where: { id: staged.handle } })).consumedAt, null);
+    const [first, repeat] = await Promise.all([api("/found-items", command), api("/found-items", command)]);
+    const created = await json(first, 201);
+    assert.deepEqual(await json(repeat, 201), created);
+    assert.equal(created.status, "PENDING_DESK");
+    assert.equal(created.classificationStatus, "PENDING");
+    assert.equal(created.foundLocation.id, fixtures.lossLocation.id);
+    assert.equal(created.desk.id, fixtures.otherDesk.id);
+    assert.equal(created.photos.length, 1);
+
+    const job = await db.outboxJob.findUnique({ where: { eventKey: `found-item.classify:${created.id}:1` } });
+    assert.equal(job.kind, "CLASSIFY_FOUND_ITEM");
+    assert.deepEqual(job.payload, { foundItemId: created.id, photoRevision: 1 });
+    const photo = photoPath(created.photos[0].id);
+    assert.equal((await api(photo, { token: reporter })).status, 200);
+    assert.equal((await api(photo, { token: restricted })).status, 404);
+    assert.equal((await api(photo + `?deskId=${fixtures.otherDesk.id}`, { token: otherOperator })).status, 200);
+    const path = `/me/found-items/${created.id}`;
+    assert.equal((await api(path, { token: restricted })).status, 404);
+    assert.deepEqual(await json(await api("/me/found-items", { token: restricted }), 200), []);
+
+    const edited = await json(await api(path, {
+      method: "PATCH", token: reporter, key: randomUUID(),
+      body: { expectedVersion: 1, description: "Brown leather wallet" },
+    }), 200);
+    assert.equal(edited.version, 2);
+    assert.equal(edited.description, "Brown leather wallet");
+    const stale = await api(`${path}/withdraw`, {
+      method: "POST", token: reporter, key: randomUUID(), body: { expectedVersion: 1 },
+    });
+    assert.equal((await json(stale, 409)).code, "STALE_VERSION");
+    const withdrawn = await json(await api(`${path}/withdraw`, {
+      method: "POST", token: reporter, key: randomUUID(), body: { expectedVersion: 2 },
+    }), 200);
+    assert.equal(withdrawn.status, "WITHDRAWN");
+    assert.deepEqual(withdrawn.allowedActions, []);
+    const detail = await json(await api(path, { token: reporter }), 200);
+    assert.deepEqual(detail.history.map(({ action }) => action), [
+      "found_item.create", "found_item.edit", "found_item.withdraw",
+    ]);
+    const filtered = await json(await api(`/me/found-items?status=WITHDRAWN&reference=${created.referenceNumber}`, { token: reporter }), 200);
+    assert.deepEqual(filtered.map(({ id }) => id), [created.id]);
+    const firstPageResponse = await api("/me/found-items?pageSize=1", { token: reporter });
+    assert.equal(firstPageResponse.status, 200);
+    const firstPage = await firstPageResponse.json();
+    assert.ok(firstPage.pageInfo.nextCursor);
+    const secondPage = await json(await api(`/me/found-items?pageSize=1&cursor=${firstPage.pageInfo.nextCursor}`, { token: reporter }), 200);
+    assert.notEqual(secondPage[0].id, firstPage.data[0].id);
+  });
+
+  it("enforces the daily found-report limit when two submissions race for the last slot", async () => {
+    const finderId = fixtures.reporter.id;
+    const now = new Date();
+    const start = new Date(now);
+    start.setUTCHours(0, 0, 0, 0);
+    const existing = await db.foundItem.count({ where: { finderId, createdAt: { gte: start } } });
+    await db.$transaction(Array.from({ length: 19 - existing }, () => db.foundItem.create({ data: {
+      finderId, filedById: finderId, createdAt: now, foundAt: now,
+      foundLocationId: fixtures.lossLocation.id, status: "IN_PLACE", visibleUntil: new Date(now.getTime() + 3_600_000),
+      photos: { create: { slot: 1, storagePath: randomUUID() } },
+    } })));
+    const first = await json(await upload(reporter, "found"), 201);
+    const second = await json(await upload(reporter, "found"), 201);
+    const responses = await Promise.all([first, second].map(({ handle }) => api("/found-items", {
+      method: "POST", token: reporter, key: randomUUID(),
+      body: { disposition: "IN_PLACE", foundLocationId: fixtures.lossLocation.id, photoHandles: [handle] },
+    })));
+    const [accepted, rejected] = responses.sort((left, right) => left.status - right.status);
+    assert.equal((await json(accepted, 201)).status, "IN_PLACE");
+    assert.equal((await json(rejected, 409)).code, "FOUND_REPORT_LIMIT");
+  });
 });

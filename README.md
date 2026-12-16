@@ -90,4 +90,4 @@ Run `npm test` and `npm run lint` from `Backend/`. The default backend tests use
 
 Run `npm run test:integration` from `Backend/` after `npm ci` to test lost requests, private photos, and the account email worker against PostgreSQL 16. The command starts a temporary database on a random loopback port, applies the checked-in migrations, runs the checks, and removes the container. The email tests simulate Resend, so they need no provider credentials. The command uses Podman when installed and otherwise uses Docker. Set `CONTAINER_ENGINE=docker` to select Docker explicitly.
 
-Found-item reporting, catalogue search, verified finds, claims, and staff screens are outside this implementation.
+The API supports reporter found-item filing, history, pre-verification description edits, and withdrawal. The frontend found-report flow, catalogue search, desk verification, and claims remain pending.

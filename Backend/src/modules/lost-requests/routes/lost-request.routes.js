@@ -1,10 +1,10 @@
 import { Router } from "express";
 import { createAuthenticate, requireActive, requireRole } from "../../../middleware/auth.js";
+import { requireIdempotencyKey } from "../../../middleware/idempotency.js";
 import { validate } from "../../../middleware/validate.js";
 import { authService } from "../../auth/services/auth.service.js";
 import { createLostRequestController } from "../controllers/lost-request.controller.js";
 import { lostRequestService } from "../services/lost-request.service.js";
-import { AppError } from "../../../middleware/errors.js";
 import {
   closeLostRequestSchema,
   createLostRequestSchema,
@@ -24,14 +24,6 @@ export function createLostRequestRouter(service = lostRequestService, authentica
   const reporter = requireRole("REPORTER");
   const staff = requireRole("DESK_OPERATOR", "SUPER_ADMIN");
   const superAdmin = requireRole("SUPER_ADMIN");
-  const requireIdempotencyKey = (req, _res, next) => {
-    const key = req.get("idempotency-key");
-    if (!key || key.length < 8 || key.length > 128) {
-      return next(new AppError(400, "IDEMPOTENCY_KEY_REQUIRED", "Provide an Idempotency-Key between 8 and 128 characters."));
-    }
-    return next();
-  };
-
   router.use((_req, res, next) => {
     res.set("Cache-Control", "no-store");
     next();
