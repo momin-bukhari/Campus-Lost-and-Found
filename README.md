@@ -4,7 +4,7 @@ CS344 semester project for the NUST campus. Foundry is a campus lost-and-found a
 
 ## Architecture
 
-- **Frontend (`Frontend/`)**: React + Vite single-page application. Currently covers the public account screens and the reporter lost-item flow. See [Frontend/README.md](Frontend/README.md).
+- **Frontend (`Frontend/`)**: React + Vite single-page application. Covers public account screens, the reporter lost-item flow, desk operations and campus setup. See [Frontend/README.md](Frontend/README.md).
 - **Backend (`Backend/`)**: Express API with Prisma and PostgreSQL (schema `campus`). It owns authentication, authorization, custody workflows, private photo storage, audit events and the email outbox. See [Backend/ARCHITECTURE.md](Backend/ARCHITECTURE.md).
 
 ## Implemented functionality
@@ -20,9 +20,23 @@ The backend currently implements:
 - Direct desk intake and on-behalf filing for linked accounts, walk-ins or an unknown finder.
 - Desk inventory listing and detail (scoped stock reads, tag lookup, notes and verification history).
 - Desk-scoped authorization and exact-email account lookup for filing and pickup.
-- Email outbox and worker infrastructure for account verification and password reset messages.
+- Email outbox and worker infrastructure for account verification, operator invitations and password reset messages.
+- Campus administration, desk dashboards, scoped record and participant search, audit history and CSV exports.
 
-The frontend currently covers Home, Sign In, account verification and password screens, lost-item reporting, My Activity and session management. Found-item, catalogue, desk and admin screens are not yet implemented in the frontend.
+## Staff setup
+
+After applying the migrations, bootstrap the first superadmin from a trusted terminal in `Backend/` with the target database configured. Supply its password through stdin.
+
+```bash
+read -rs -p 'Superadmin password: ' foundry_bootstrap_password
+printf '\n'
+printf '%s\n' "$foundry_bootstrap_password" | npm run db:bootstrap-superadmin -- 'Campus Administrator' admin@example.edu
+unset foundry_bootstrap_password
+```
+
+Sign in and open `/setup` to configure school and location labels, desk pickup and service coverage, and campus policies. Use **Accounts** to invite an operator and assign desks. Run the email worker to deliver the one-time setup link. After the operator sets a password, they can sign in and select a desk in `/desk`. Assignment changes invalidate the operator’s existing sessions.
+
+The desk workspace provides tag lookup, record and participant search, flags, printable records and scoped audit history. Pending, handover and audit views export filtered CSV. Campus setup provides campus-wide search, audit and flag resolution.
 
 ## Remaining work
 
@@ -30,17 +44,14 @@ The [MVP implementation plan](Backend/MVP-IMPLEMENTATION-PLAN.md) is the main ro
 
 - Frontend found-item reporting and history integration.
 - Catalogue browsing and item details.
-- Classification worker.
 - Claims and claim management.
 - Handovers and pickup receipts.
 - Matching and reporter notifications.
-- Remaining admin and superadmin workflows.
 - Final integration and release testing.
 
 Notes on current scope:
 
 - The email outbox and worker exist, but real email delivery to a test mailbox has not been verified yet.
-- Classification jobs are created on intake, but the classification worker is not implemented.
 - Backend functionality does not mean the corresponding frontend screens are complete.
 - Deferred items (such as embedding-based image-similarity ranking and editable email templates) are not part of the current MVP.
 
