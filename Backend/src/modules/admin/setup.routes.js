@@ -27,10 +27,10 @@ async function saveReference(tx, req, kind, model) {
   const include = kind === "desks" ? { servedLocations: { where: { removedAt: null }, select: { locationId: true } } } : undefined;
   const before = id ? await tx[model].findUnique({ where: { id }, include }) : null;
   if (id && !before) throw missing();
-  if (data.schoolId && !await tx.school.findFirst({ where: { id: data.schoolId, isActive: true } })) {
+  if (data.schoolId && data.schoolId !== before?.schoolId && !await tx.school.findFirst({ where: { id: data.schoolId, isActive: true } })) {
     throw invalid("Select an active school.");
   }
-  if (data.locationId && !await tx.location.findFirst({ where: { id: data.locationId, isActive: true } })) {
+  if (data.locationId && data.locationId !== before?.locationId && !await tx.location.findFirst({ where: { id: data.locationId, isActive: true } })) {
     throw invalid("Select an active pickup location.");
   }
   if (kind === "desks" && data.isActive === true && !await tx.location.findFirst({

@@ -96,7 +96,7 @@ router.patch("/users/:id/status", requireActive, validate(idParams, "params"),
     const now = new Date();
     await revokeSessions(tx, user.id, now, { status });
     if (status === "DISABLED") {
-      await tx.accountToken.updateMany({ where: { userId: user.id, usedAt: null }, data: { usedAt: now } });
+      await tx.accountToken.updateMany({ where: { userId: user.id, usedAt: null, expiresAt: { gt: now } }, data: { usedAt: now } });
     }
     await audit(tx, req.user, "admin.user.status", "USER", user.id, { before: user.status, after: status, reason });
     return { ...user, status };

@@ -43,7 +43,7 @@ export function presentDeskItem(record, deskId) {
   };
 }
 
-function ageFilter(age, now, settings) {
+export function ageFilter(age, now, settings) {
   const warning = new Date(now - settings.pendingWarningHours * HOUR_MS);
   const urgent = new Date(now - settings.pendingUrgentHours * HOUR_MS);
   if (age === "NEW") return { gt: warning };

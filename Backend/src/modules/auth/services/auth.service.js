@@ -233,8 +233,8 @@ export function createAuthService({
           limit: 3, windowMs: 60 * 60 * 1000, now: current, message: "Too many email requests. Try again later.",
         });
         if (emailLimited) return { rateLimited: emailLimited };
-        const user = await tx.user.findUnique({ where: { email }, select: { id: true, emailVerifiedAt: true } });
-        if (!user || user.emailVerifiedAt) return {};
+        const user = await tx.user.findUnique({ where: { email }, select: { id: true, role: true, status: true, emailVerifiedAt: true } });
+        if (!user || user.role !== "REPORTER" || user.status === "DISABLED" || user.emailVerifiedAt) return {};
         const token = generateOpaqueToken();
         const row = await tx.accountToken.create({
           data: {
@@ -423,9 +423,9 @@ export function createAuthService({
           limit: 3, windowMs: 60 * 60 * 1000, now: current, message: "Too many password reset requests.",
         });
         if (emailLimited) return { rateLimited: emailLimited };
-        const user = await tx.user.findUnique({ where: { email }, select: { id: true, email: true } });
-        if (!user) return {};
-        await queuePasswordLink(tx, user, current);
+        const user = await tx.user.findUnique({ where: { email }, select: { id: true, email: true, role: true, status: true, emailVerifiedAt: true } });
+        if (!user || user.status === "DISABLED") return {};
+        await queuePasswordLink(tx, user, current, user.role === "DESK_OPERATOR" && !user.emailVerifiedAt);
         await audit(tx, { actorId: user.id, subjectId: user.id, action: "auth.password.reset.request" });
         return {};
       }, { isolationLevel: "Serializable" });
@@ -450,7 +450,7 @@ export function createAuthService({
         }
         await revokeSessions(tx, row.userId, current, { passwordHash, ...(invite && { emailVerifiedAt: current }) });
         await tx.accountToken.updateMany({
-          where: { userId: row.userId, purpose: row.purpose, usedAt: null },
+          where: { userId: row.userId, purpose: row.purpose, usedAt: null, expiresAt: { gt: current } },
           data: { usedAt: current },
         });
         await audit(tx, { actorId: row.userId, subjectId: row.userId, action: invite ? "auth.operator.accepted" : "auth.password.reset" });

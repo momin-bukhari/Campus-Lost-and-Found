@@ -9,7 +9,7 @@ export const missing = () => new AppError(404, "NOT_FOUND", "The requested resou
 export const conflict = (message) => new AppError(409, "CONFLICT", message);
 export const invalid = (message) => new AppError(422, "VALIDATION_ERROR", message);
 export const send = (handler, status = 200) => async (req, res) => {
-  res.status(status).json({ data: await handler(req) });
+  res.set("Cache-Control", "no-store").status(status).json({ data: await handler(req) });
 };
 
 export async function change(handler) {
