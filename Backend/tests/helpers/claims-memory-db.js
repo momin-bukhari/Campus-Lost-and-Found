@@ -61,6 +61,7 @@ function project(row, args, model, tables) {
 
 export function createClaimsMemoryDb(seed = {}, now = () => new Date()) {
   const tables = {
+    campusSettings: [{ id: 1, maxActiveClaims: 5 }],
     user: [], desk: [], deskAssignment: [], category: [], foundItem: [], claim: [], auditEvent: [], commandResult: [], ...seed,
   };
   const db = {};

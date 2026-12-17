@@ -53,6 +53,7 @@ function project(row, args, model, tables) {
 
 export function createLostRequestMemoryDb(seed = {}, getNow = () => new Date()) {
   const tables = {
+    campusSettings: [{ id: 1, requestDays: 60, maxOpenLosses: 10 }],
     user: [], category: [], school: [], location: [], desk: [], deskAssignment: [], deskServiceLocation: [],
     lostRequest: [], lostRequestArea: [], auditEvent: [], commandResult: [],
     ...seed,
