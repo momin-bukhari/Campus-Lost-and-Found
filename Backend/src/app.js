@@ -9,6 +9,7 @@ import lostRequestRoutes from "./modules/lost-requests/routes/lost-request.route
 import referenceRoutes from "./modules/reference-data/routes/reference.routes.js";
 import { createUploadRouter } from "./modules/uploads/uploads.routes.js";
 import claimsRoutes from "./modules/claims/claims.routes.js";
+import handoversRoutes from "./modules/handovers/handovers.routes.js";
 
 export function createApp({ photoStore } = {}) {
   const app = express();
@@ -20,6 +21,7 @@ export function createApp({ photoStore } = {}) {
   app.use("/api/v1", authRoutes);
   app.use("/api/v1", lostRequestRoutes);
   app.use("/api/v1", claimsRoutes);
+  app.use("/api/v1", handoversRoutes);
   app.use("/api/v1", foundItemRoutes);
   app.use("/api/v1", accountLookupRoutes);
   app.use("/api/v1", deskFoundItemRoutes);
