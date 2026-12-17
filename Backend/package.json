@@ -8,6 +8,7 @@
     "dev": "nodemon src/server.js",
     "start": "node src/server.js",
     "worker:email": "node src/jobs/email-worker.js",
+    "worker:classification": "node src/jobs/classification-worker.js",
     "worker:uploads": "node src/jobs/cleanup-uploads.js --watch",
     "uploads:cleanup": "node src/jobs/cleanup-uploads.js",
     "test": "node --test",
@@ -18,6 +19,7 @@
     "db:seed": "node src/db/seeds/development.js"
   },
   "dependencies": {
+    "@huggingface/transformers": "3.8.1",
     "@prisma/client": "^6.19.0",
     "@supabase/supabase-js": "^2.120.1",
     "argon2": "^0.41.1",
