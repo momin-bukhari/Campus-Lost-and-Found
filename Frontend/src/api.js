@@ -26,7 +26,7 @@ class ApiError extends Error {
   }
 }
 
-async function request(path, { method = 'GET', body, headers = {}, signal } = {}) {
+async function request(path, { method = 'GET', body, headers = {}, signal, format } = {}) {
   let response
   try {
     response = await fetch('/api/v1' + path, {
@@ -41,6 +41,7 @@ async function request(path, { method = 'GET', body, headers = {}, signal } = {}
     throw new ApiError(0)
   }
 
+  if (response.ok && format === 'blob') return response.blob()
   if (response.status === 204) return
   const result = await response.json().catch(() => null)
   if (!response.ok || !result) throw new ApiError(response.status, result?.error)
