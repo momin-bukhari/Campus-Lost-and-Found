@@ -10,6 +10,9 @@ import referenceRoutes from "./modules/reference-data/routes/reference.routes.js
 import { createUploadRouter } from "./modules/uploads/uploads.routes.js";
 import claimsRoutes from "./modules/claims/claims.routes.js";
 
+import activityRoutes from "./modules/reporter-activity/activity.routes.js";
+import matchingRoutes from "./modules/matching/matching.routes.js";
+
 export function createApp({ photoStore } = {}) {
   const app = express();
 
@@ -20,6 +23,8 @@ export function createApp({ photoStore } = {}) {
   app.use("/api/v1", authRoutes);
   app.use("/api/v1", lostRequestRoutes);
   app.use("/api/v1", claimsRoutes);
+  app.use("/api/v1", matchingRoutes);
+  app.use("/api/v1", activityRoutes);
   app.use("/api/v1", foundItemRoutes);
   app.use("/api/v1", accountLookupRoutes);
   app.use("/api/v1", deskFoundItemRoutes);

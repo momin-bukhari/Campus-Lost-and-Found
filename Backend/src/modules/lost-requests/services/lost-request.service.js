@@ -42,6 +42,7 @@ export function toPublicLostRequest(record, { staff = false, deskId = null, now 
     proofDetail: record.proofDetail ?? null,
     approximateLoss: record.approximateLoss ?? null,
     expiresAt: record.expiresAt,
+    ...(staff ? {} : { matchesLink: `/api/v1/lost-requests/${record.id}/matches` }),
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
     photos: (record.photos ?? []).map(({ id, slot }) => {
@@ -113,7 +114,7 @@ function pagination(page, pageSize, total) {
   return { page, pageSize, total, pages: Math.ceil(total / pageSize), nextPage: page * pageSize < total ? page + 1 : null };
 }
 
-export function createLostRequestService({ db = lostRequestRepository, now = () => new Date() } = {}) {
+export function createLostRequestService({ db = lostRequestRepository, now = () => new Date(), loadStaffMatches } = {}) {
   async function validateReferences(tx, { categoryId, areas, approximateLoss }) {
     assertFutureOrNow(approximateLoss, "approximateLoss", now());
     const category = await tx.category.findUnique({ where: { id: categoryId }, select: { id: true, isActive: true } });
@@ -256,6 +257,10 @@ export function createLostRequestService({ db = lostRequestRepository, now = () 
         await replaceLostRequestPhotos(tx, { record: created, photos: input.photos, uploaderId: user.id, now: current });
         created = await tx.lostRequest.findUnique({ where: { id: created.id }, include });
       }
+      if (input.seenItemToken) {
+        const { suppressSeenMatch } = await import("../../matching/matches.js");
+        await suppressSeenMatch(tx, created.id, user.id, input.seenItemToken, current);
+      }
       await audit(tx, {
         actorId: user.id,
         action: "lost_request.create",
@@ -371,15 +376,19 @@ export function createLostRequestService({ db = lostRequestRepository, now = () 
   }
 
   async function getStaff({ user, id, deskId = null }) {
-    const record = await db.$transaction(async (tx) => {
+    return db.$transaction(async (tx) => {
       const scope = await lostRequestStaffScope(tx, user, deskId);
-      return tx.lostRequest.findFirst({
+      const record = await tx.lostRequest.findFirst({
         where: { id, ...scope },
         include: { ...includeRequest, requester: { select: { id: true, name: true, email: true } } },
       });
+      if (!record) throw new AppError(404, "NOT_FOUND", "Lost request was not found.");
+      const current = now();
+      const result = toPublicLostRequest(record, { staff: true, deskId, now: current });
+      if (!deskId || !loadStaffMatches) return result;
+      const { items } = await loadStaffMatches(tx, user, id, current, deskId);
+      return { ...result, matches: items };
     }, { isolationLevel: "RepeatableRead" });
-    if (!record) throw new AppError(404, "NOT_FOUND", "Lost request was not found.");
-    return toPublicLostRequest(record, { staff: true, deskId, now: now() });
   }
 
   return {
@@ -396,4 +405,9 @@ export function createLostRequestService({ db = lostRequestRepository, now = () 
   };
 }
 
-export const lostRequestService = createLostRequestService();
+export const lostRequestService = createLostRequestService({
+  async loadStaffMatches(...args) {
+    const { getMatchList } = await import("../../matching/matches.js");
+    return getMatchList(...args);
+  },
+});

@@ -8,6 +8,7 @@ import { validate } from "../../middleware/validate.js";
 import { createPhotoStore } from "../../services/file-storage/photo-store.js";
 import { sanitizePhoto } from "../../services/file-storage/sanitize-photo.js";
 import { readPhoto } from "../../services/file-storage/photo-access.js";
+import { visibleItemWhere } from "../matching/catalogue.js";
 import { stagePhoto } from "../../services/file-storage/staged-photos.js";
 
 const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
@@ -57,6 +58,27 @@ export function createUploadRouter({ db = prisma, store = createPhotoStore() } =
     const bytes = await readPhoto({ db, store, user: req.user, photoId: req.params.id, ...req.validatedQuery });
     res.type("image/jpeg").send(bytes);
   });
+
+  router.get("/items/:itemId/photos/:id", authenticate, requireRole("REPORTER"),
+    validate(photoParams.extend({ itemId: z.string().uuid() }), "params"),
+    validate(photoQuery.omit({ deskId: true }), "query"), async (req, res) => {
+      const missing = new AppError(404, "NOT_FOUND", "The requested photo was not found.");
+      const photo = await db.reportPhoto.findFirst({
+        where: {
+          id: req.params.id, foundItemId: req.params.itemId, removedAt: null,
+          foundItem: visibleItemWhere(new Date()),
+        },
+        select: { storagePath: true },
+      });
+      if (!photo) throw missing;
+      try {
+        const bytes = await store.read(photo.storagePath, req.validatedQuery.size);
+        res.set({ "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" }).type("image/jpeg").send(bytes);
+      } catch (error) {
+        if (error.code === "ENOENT") throw missing;
+        throw error;
+      }
+    });
 
   return router;
 }

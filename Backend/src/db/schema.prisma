@@ -252,6 +252,7 @@ model LostRequest {
   @@index([requesterId, status])
   @@index([filedAtDeskId, status])
   @@index([categoryId, status, expiresAt])
+  @@index([status, expiresAt])
   @@schema("campus")
 }
 
@@ -329,6 +330,7 @@ model FoundItem {
   @@index([deskId, status, createdAt])
   @@index([categoryId, foundLocationId, status, visibleUntil])
   @@index([finderId, createdAt])
+  @@index([status, createdAt])
   @@schema("campus")
 }
 
@@ -395,6 +397,7 @@ model Handover {
   @@unique([id, foundItemId])
   @@unique([replacesHandoverId])
   @@index([foundItemId, handedOverAt])
+  @@index([recipientId, reversedAt])
   @@schema("campus")
 }
 
@@ -407,6 +410,9 @@ model MatchNotification {
   nextAttemptAt  DateTime    @default(now()) @db.Timestamptz(3)
   leaseUntil     DateTime?   @db.Timestamptz(3)
   sentAt         DateTime?   @db.Timestamptz(3)
+  leaseToken        String?   @db.Uuid
+  deliveryStartedAt DateTime? @db.Timestamptz(3)
+  deliveryPayload   Json?
   createdAt      DateTime    @default(now()) @db.Timestamptz(3)
 
   foundItem    FoundItem     @relation(fields: [foundItemId], references: [id], onDelete: Restrict)

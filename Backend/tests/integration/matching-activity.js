@@ -1,0 +1,252 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { after, before, describe, it } from "node:test";
+import { requireIntegrationDatabase, seedIntegrationFixtures } from "./fixtures.js";
+
+const appOrigin = "https://foundry.example.test";
+const day = 86_400_000;
+
+describe("matching, delivery and reporter activity with PostgreSQL", () => {
+  let db, fixtures, server, base, reporterToken, restrictedToken, deskToken, otherDeskToken;
+  let processRefresh, processMatch, processNotification, checkDeadlines, checkPendingAge, summary;
+  let now = new Date();
+  const sent = [];
+  let retry = false;
+
+  before(async () => {
+    requireIntegrationDatabase();
+    ({ prisma: db } = await import("../../src/config/prisma.js"));
+    const { createApp } = await import("../../src/app.js");
+    const { createActivityOutboxWorkers } = await import("../../src/jobs/activity-outbox.js");
+    const { createMatchDeliveryWorker } = await import("../../src/jobs/match-delivery.js");
+    ({ checkLostDeadlines: checkDeadlines, checkPendingAge } = await import("../../src/jobs/activity-maintenance.js"));
+    ({ getPublicSummary: summary } = await import("../../src/modules/reporter-activity/activity.js"));
+    fixtures = await seedIntegrationFixtures(db, `activity-${randomUUID().slice(0, 8)}-`);
+    server = createApp().listen(0, "127.0.0.1");
+    await once(server, "listening");
+    base = `http://127.0.0.1:${server.address().port}/api/v1`;
+    async function login({ email }) {
+      const result = await request("/auth/login", null, { email, password: fixtures.password });
+      assert.equal(result.status, 200);
+      return result.body.data.accessToken;
+    }
+    reporterToken = await login(fixtures.reporter);
+    restrictedToken = await login(fixtures.restricted);
+    deskToken = await login(fixtures.sharedOperator);
+    otherDeskToken = await login(fixtures.otherOperator);
+    const options = { db, now: () => now, appOrigin, sendEmail: async (message) => {
+      sent.push(message);
+      if (retry && message.to === fixtures.reporter.email) {
+        retry = false;
+        return { retryable: true, reason: "provider_connection" };
+      }
+      return { id: message.key };
+    } };
+    ({ processMatchRefresh: processRefresh, processNotificationMail: processNotification } = createActivityOutboxWorkers(options));
+    processMatch = createMatchDeliveryWorker(options);
+  });
+
+  after(async () => {
+    if (server) await new Promise((resolve) => server.close(resolve));
+    await db?.$disconnect();
+  });
+
+  async function request(path, token, body, method = body ? "POST" : "GET") {
+    const response = await fetch(base + path, {
+      method, signal: AbortSignal.timeout(10_000),
+      headers: {
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+        ...(body ? { "content-type": "application/json", "idempotency-key": randomUUID() } : {}),
+      },
+      body: JSON.stringify(body),
+    });
+    return { status: response.status, body: response.status === 204 ? null : await response.json() };
+  }
+
+  const lossInput = () => ({ categoryId: fixtures.category.id, areas: [{ locationId: fixtures.lossLocation.id }] });
+  const setClock = (date = new Date(Date.now() + 5_000)) => { now = date; };
+  async function drain(worker) {
+    for (let index = 0; index < 150; index++) {
+      if (!await worker()) return;
+    }
+    assert.fail("The test queue did not drain.");
+  }
+
+  async function reportItem(data = {}) {
+    return db.foundItem.create({ data: {
+      finderId: fixtures.restricted.id, filedById: data.finderId ?? fixtures.restricted.id,
+      foundLocationId: fixtures.lossLocation.id, deskId: fixtures.sharedDesk.id,
+      categoryId: fixtures.category.id, classificationStatus: "CORRECTED",
+      status: "PENDING_DESK", foundAt: new Date(), visibleUntil: new Date(Date.now() + 30 * day),
+      description: "Private finder description",
+      photos: { create: [{ slot: 1, storagePath: `test/${randomUUID()}.jpg` }] },
+      ...data,
+    } });
+  }
+
+  it("matches live by original location, isolates desk custody and supports no-email walk-ins", async () => {
+    const item = await reportItem();
+    const outsideCustody = await reportItem({ deskId: fixtures.otherDesk.id });
+    const schoolLoss = await request("/lost-requests", reporterToken, {
+      ...lossInput(), areas: [{ schoolId: fixtures.lossLocation.schoolId }],
+    });
+    assert.equal(schoolLoss.status, 201);
+    const ownerMatches = await request(`/lost-requests/${schoolLoss.body.data.id}/matches`, reporterToken);
+    assert.equal(ownerMatches.status, 200);
+    const card = ownerMatches.body.data.items.find(({ id }) => id === item.id);
+    assert.equal(card.reasons.location, "WHOLE_SCHOOL");
+    assert.equal(card.awaitingConfirmation, true);
+    assert.equal(card.description, undefined);
+    assert.equal(card.finder, undefined);
+    assert.equal((await request(`/lost-requests/${schoolLoss.body.data.id}/matches`, restrictedToken)).status, 404);
+
+    const deskPath = `/desks/${fixtures.sharedDesk.id}/lost-requests`;
+    const walkIn = await request(deskPath, deskToken, { ...lossInput(), contactName: "Walk-in visitor" });
+    assert.equal(walkIn.status, 201);
+    const path = `${deskPath}/${walkIn.body.data.id}`;
+    const scoped = await request(path, deskToken);
+    assert.equal(scoped.status, 200);
+    assert.deepEqual(scoped.body.data.matches.map(({ id }) => id), [item.id]);
+    assert.notEqual(item.id, outsideCustody.id);
+    assert.equal((await request(path + "/matches", otherDeskToken)).status, 404);
+
+    const dismiss = `/lost-requests/${schoolLoss.body.data.id}/dismiss-match`;
+    for (let i = 0; i < 2; i++) assert.equal((await request(dismiss, reporterToken, { itemId: item.id })).status, 204);
+    assert.ok(!(await request(`/lost-requests/${schoolLoss.body.data.id}/matches`, reporterToken)).body.data.items
+      .some(({ id }) => id === item.id));
+  });
+
+  it("groups a normalized recipient, recovers leases, suppresses seen items and revalidates visibility", async () => {
+    const item = await reportItem();
+    const seen = await reportItem({ status: "IN_PLACE", deskId: null });
+    const vanishing = await reportItem({ createdAt: new Date(Date.now() - day) });
+    for (let i = 0; i < 2; i++) assert.equal((await request("/lost-requests", reporterToken, lossInput())).status, 201);
+    const details = await request(`/items/${seen.id}`, reporterToken);
+    assert.equal(details.status, 200);
+    const seenItemToken = details.body.data.seenItemToken;
+    assert.equal((await request("/lost-requests", reporterToken, { ...lossInput(), seenItemToken: seenItemToken + "a" })).status, 422);
+    const seeded = await request("/lost-requests", reporterToken, { ...lossInput(), seenItemToken });
+    assert.equal(seeded.status, 201);
+    const deskPath = `/desks/${fixtures.sharedDesk.id}/lost-requests`;
+    const walkIn = await request(deskPath, deskToken, {
+      ...lossInput(), contactName: "Shared address", contactEmail: fixtures.reporter.email.toUpperCase(),
+    });
+    assert.equal(walkIn.status, 201);
+
+    setClock();
+    await drain(processRefresh);
+    const getDelivery = (foundItemId) => db.matchNotification.findUnique({
+      where: { foundItemId_recipientEmail: { foundItemId, recipientEmail: fixtures.reporter.email } },
+      include: { lostRequests: { select: { id: true } } },
+    });
+    const delivery = await getDelivery(item.id);
+    assert.ok(delivery.lostRequests.length >= 4);
+    assert.equal((await getDelivery(seen.id)).emailStatus, "SUPPRESSED");
+    const inbox = await request("/notifications", reporterToken);
+    assert.ok(inbox.body.data.some(({ target }) => target.lostRequestId === seeded.body.data.id && target.foundItemId === seen.id));
+    assert.ok(inbox.body.data.every(({ target }) => target.lostRequestId !== walkIn.body.data.id));
+
+    await db.matchNotification.update({ where: { id: delivery.id }, data: {
+      nextAttemptAt: new Date(now.getTime() - day), leaseUntil: new Date(now.getTime() - 1), leaseToken: randomUUID(),
+    } });
+    await db.foundItem.update({ where: { id: vanishing.id }, data: { visibleUntil: new Date(Date.now() - 1) } });
+    retry = true;
+    assert.equal((await processMatch()).outcome, "retry_scheduled");
+    setClock(new Date(now.getTime() + 60_000));
+    await drain(processMatch);
+    const key = `match:${delivery.id}`;
+    assert.equal(sent.filter((message) => message.key === key).length, 2);
+    assert.deepEqual(sent.filter((message) => message.key === key)[0], sent.filter((message) => message.key === key)[1]);
+    assert.ok(sent.filter((message) => message.key === key).every(({ text }) => !text.includes(walkIn.body.data.referenceNumber)));
+    assert.equal((await getDelivery(item.id)).emailStatus, "SENT");
+    assert.equal((await getDelivery(vanishing.id)).sendAttempts, 0);
+    assert.equal(await request(`/items/${vanishing.id}`, reporterToken).then(({ status }) => status), 404);
+
+    assert.equal((await request("/lost-requests", reporterToken, lossInput())).status, 201);
+    await db.foundItem.update({ where: { id: item.id }, data: { status: "HELD_AT_DESK", verifiedAt: new Date(), shelf: "A" } });
+    await drain(processRefresh);
+    await drain(processMatch);
+    assert.equal(sent.filter((message) => message.key === key).length, 2);
+  });
+
+  it("observes reminder cycles, outcome mail, scoped inbox writes, activity cursors and completed returns", async () => {
+    const created = await request("/lost-requests", reporterToken, lossInput());
+    assert.equal(created.status, 201);
+    const id = created.body.data.id;
+    const oldDeadline = new Date(Date.now() + day);
+    await db.lostRequest.update({ where: { id }, data: { expiresAt: oldDeadline } });
+    setClock();
+    await checkDeadlines(db, now);
+    await checkDeadlines(db, now);
+    await drain(processNotification);
+    assert.equal(sent.filter(({ key }) => key === `lost-request.deadline:${id}:${oldDeadline.toISOString()}`).length, 1);
+    const current = await request(`/lost-requests/${id}`, reporterToken);
+    const extended = await request(`/lost-requests/${id}/extend`, reporterToken, { expectedUpdatedAt: current.body.data.updatedAt });
+    assert.equal(extended.status, 200);
+    const newDeadline = new Date(extended.body.data.expiresAt);
+    assert.ok(newDeadline > oldDeadline);
+    setClock(new Date(newDeadline.getTime() - 4 * day));
+    await checkDeadlines(db, now);
+    await drain(processNotification);
+    assert.equal(sent.filter(({ key }) => key === `lost-request.deadline:${id}:${newDeadline.toISOString()}`).length, 1);
+    setClock(newDeadline);
+    await checkDeadlines(db, now);
+    assert.equal((await db.lostRequest.findUnique({ where: { id } })).status, "EXPIRED");
+
+    const item = await reportItem({ finderId: fixtures.reporter.id });
+    const claim = await db.claim.create({ data: { foundItemId: item.id, reporterId: fixtures.restricted.id, proof: "private proof" } });
+    await db.claim.update({ where: { id: claim.id }, data: { status: "CLOSED" } });
+    const verification = await request(`/desks/${fixtures.sharedDesk.id}/items/${item.id}/verify`, deskToken, {
+      outcome: "NOT_FOUND", expectedVersion: item.version, reason: "Desk checked the shelf.",
+    });
+    assert.equal(verification.status, 200);
+    setClock();
+    await drain(processNotification);
+    assert.ok(sent.some(({ subject }) => subject === "The desk could not locate your drop-off"));
+
+    const owned = (await request("/notifications?pageSize=100", reporterToken)).body;
+    const notice = owned.data.find(({ type, target }) => type === "REQUEST_EXPIRED" && target.lostRequestId === id);
+    assert.ok(notice);
+    const marker = `/notifications/${notice.id}/read`;
+    assert.equal((await request(marker, restrictedToken, {})).status, 403);
+    const read = await request(marker, reporterToken, {});
+    assert.ok(read.body.data.readAt);
+    assert.equal((await request(marker, reporterToken, {})).body.data.readAt, read.body.data.readAt);
+    const claimNotice = (await request("/notifications?pageSize=100", restrictedToken)).body.data
+      .find(({ type, target }) => type === "CLAIM_CLOSED" && target.claimId === claim.id);
+    assert.ok(claimNotice);
+    assert.equal((await request(`/notifications/${claimNotice.id}/read`, reporterToken, {})).status, 404);
+    assert.equal((await request("/notifications/read-all", reporterToken, {})).status, 200);
+    assert.equal((await request("/notifications", reporterToken)).body.unreadCount, 0);
+
+    const activity = await request("/me/activity?pageSize=1", reporterToken);
+    assert.equal(activity.status, 200);
+    assert.ok(activity.body.pageInfo.nextCursor);
+    const next = await request(`/me/activity?pageSize=1&cursor=${activity.body.pageInfo.nextCursor}`, reporterToken);
+    assert.notEqual(next.body.data[0].id, activity.body.data[0].id);
+    const filtered = await request(`/me/activity?type=LOSS&status=EXPIRED&reference=${created.body.data.referenceNumber}`, reporterToken);
+    assert.deepEqual(filtered.body.data.map(({ id }) => id), [id]);
+    const dashboard = await request("/me/dashboard", reporterToken);
+    assert.equal(dashboard.status, 200);
+    assert.ok(dashboard.body.data.openRequests.length <= 3);
+    assert.ok(dashboard.body.data.reportsNeedingAttention.some((row) => row.id === item.id));
+
+    const oldPending = await reportItem({ createdAt: new Date(now.getTime() - 3 * day) });
+    await checkPendingAge(db, now);
+    await checkPendingAge(db, now);
+    assert.equal(await db.auditEvent.count({ where: { subjectId: oldPending.id, action: "found_item.pending_urgent" } }), 1);
+
+    const receiptItem = await reportItem({ status: "COLLECTED", verifiedAt: new Date(), shelf: "B" });
+    const time = new Date("2026-12-31T19:00:00.000Z");
+    const receipt = await db.handover.create({ data: {
+      foundItemId: receiptItem.id, operatorId: fixtures.sharedOperator.id, recipientName: "Reporter",
+      recipientId: fixtures.reporter.id, handedOverAt: time,
+    } });
+    assert.equal((await summary(db, new Date("2027-01-01T00:00:00Z"))).completedReturns, 1);
+    assert.equal((await summary(db, new Date("2026-12-31T18:59:59Z"))).completedReturns, 0);
+    await db.handover.update({ where: { id: receipt.id }, data: { reversedAt: new Date("2027-01-01T00:01:00Z") } });
+    assert.equal((await summary(db, new Date("2027-01-01T00:02:00Z"))).completedReturns, 0);
+    assert.equal((await request("/public/summary")).status, 200);
+  });
+});
