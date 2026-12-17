@@ -23,7 +23,7 @@ Each checked item covers the scope named on that line. The HTTP contract below d
 - [ ] **Claims (`claims`).** Create, list, withdraw and scoped desk review.
 - [ ] **Handovers (`handovers`).** Pickup preview and completion, receipts, history, corrections and reversals.
 - [x] **Matching (`matching`).** Live suggestions, dismissals, and matching email and inbox delivery.
-- [ ] **Classification.** Classification jobs are queued on intake. The image classification worker is tracked in Part 2.
+- [x] **Classification.** The worker consumes the existing photo-revision queue and runs a pinned zero-shot CLIP model locally.
 - [x] **Notifications (`notifications`) and email.** Inbox API and workers for account email, match alerts, finder outcomes and lost-request deadlines. Claim status transitions create inbox notices when collection or missing-stock workflows record them.
 - [x] **Uploads and file storage.** Authenticated staging, image sanitization and thumbnails, transactional lost-request photo attachment, parent-scoped reads, and a cleanup worker. Deployments can store photos in a private Supabase bucket, with a local filesystem option for development. [Storage setup](../README.md#private-photos)
 - [x] **Directory (`directory`).** Exact-email lookup for desk filing and pickup.
