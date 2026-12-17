@@ -5,8 +5,8 @@ import { lostRequestStaffScope, requireDeskScope } from "../models/lost-request.
 import { lostRequestRepository } from "../models/lost-request.repository.js";
 import { replaceLostRequestPhotos } from "./lost-request.photos.js";
 
-const REQUEST_LIFETIME_MS = 60 * 24 * 60 * 60 * 1000;
-const OPEN_LIMIT = 10;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const getSettings = (tx) => tx.campusSettings.findUnique({ where: { id: 1 } });
 const includeRequest = {
   category: { select: { id: true, name: true, icon: true } },
   photos: { where: { removedAt: null }, orderBy: { slot: "asc" }, select: { id: true, slot: true } },
@@ -134,12 +134,13 @@ export function createLostRequestService({ db = lostRequestRepository, now = () 
 
   async function buildCreateData(tx, input) {
     await validateReferences(tx, input);
+    const { requestDays } = await getSettings(tx);
     return {
       categoryId: input.categoryId,
       description: input.description ?? null,
       proofDetail: input.proofDetail ?? null,
       approximateLoss: input.approximateLoss ?? null,
-      expiresAt: new Date(now().getTime() + REQUEST_LIFETIME_MS),
+      expiresAt: new Date(now().getTime() + requestDays * DAY_MS),
       areas: { create: input.areas.map((area) => ({
         schoolId: area.schoolId ?? null,
         locationId: area.locationId ?? null,
@@ -169,7 +170,8 @@ export function createLostRequestService({ db = lostRequestRepository, now = () 
       expiresAt: { gt: now() },
       ...(excludeId ? { id: { not: excludeId } } : {}),
     } });
-    if (count >= OPEN_LIMIT) throw new AppError(409, "OPEN_REQUEST_LIMIT", "You already have the maximum of 10 open lost requests.");
+    const { maxOpenLosses } = await getSettings(tx);
+    if (count >= maxOpenLosses) throw new AppError(409, "OPEN_REQUEST_LIMIT", `You already have the maximum of ${maxOpenLosses} open lost requests.`);
   }
 
   async function list({ user, query, staff = false, deskId = null }) {
@@ -352,8 +354,12 @@ export function createLostRequestService({ db = lostRequestRepository, now = () 
       const rule = LOST_REQUEST_TRANSITIONS[action];
       const data = {
         status: rule.to,
-        ...(action === "EXTEND" || action === "REOPEN" ? { expiresAt: new Date(current.getTime() + REQUEST_LIFETIME_MS) } : {}),
+
       };
+      if (action === "EXTEND" || action === "REOPEN") {
+        const { requestDays } = await getSettings(tx);
+        data.expiresAt = new Date(current.getTime() + requestDays * DAY_MS);
+      }
       const cas = await tx.lostRequest.updateMany({ where: { id, updatedAt: expectedUpdatedAt }, data });
       if (cas.count !== 1) throw new AppError(409, "STALE_REQUEST", "This lost request changed. Reload and try again.");
       const updated = await tx.lostRequest.findUnique({ where: { id }, include: includeRequest });

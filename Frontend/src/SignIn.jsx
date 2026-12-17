@@ -27,7 +27,7 @@ export default function SignIn({ search }) {
         rememberMe: rememberMe.checked,
       })
       password.value = ''
-      navigate(account.role === 'REPORTER' ? destination : '/home', { replace: true })
+      navigate(account.role === 'REPORTER' ? destination : account.role === 'SUPER_ADMIN' ? '/setup' : '/desk', { replace: true })
     } catch (error) {
       password.value = ''
       setFeedback(error.message)

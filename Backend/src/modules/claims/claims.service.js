@@ -35,7 +35,8 @@ export function createClaimsService({ db = defaultDb, now = () => new Date() } =
       const duplicate = await tx.claim.findFirst({ where: { reporterId: user.id, foundItemId: itemId, status: "ACTIVE" }, select: { id: true } });
       if (duplicate) fail(409, "DUPLICATE_ACTIVE_CLAIM", "You already have an active claim on this item.");
       const count = await tx.claim.count({ where: { reporterId: user.id, status: "ACTIVE" } });
-      if (count >= 5) fail(409, "ACTIVE_CLAIM_LIMIT", "A reporter may have at most five active claims.");
+      const { maxActiveClaims } = await tx.campusSettings.findUnique({ where: { id: 1 } });
+      if (count >= maxActiveClaims) fail(409, "ACTIVE_CLAIM_LIMIT", `A reporter may have at most ${maxActiveClaims} active claims.`);
       const row = await tx.claim.create({ data: { foundItemId: itemId, reporterId: user.id, proof: input.proof, status: "ACTIVE" }, select: baseSelect });
       await tx.auditEvent.create({ data: { actorId: user.id, actorRole: user.role, action: "CLAIM_SUBMITTED", subjectType: "Claim", subjectId: row.id, details: { foundItemId: itemId }, deskId: item.deskId } });
       const response = serializeClaim(row);

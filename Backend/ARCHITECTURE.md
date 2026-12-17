@@ -27,8 +27,8 @@ Each checked item covers the scope named on that line. The HTTP contract below d
 - [x] **Notifications (`notifications`) and email.** Inbox API and workers for account email, match alerts, finder outcomes and lost-request deadlines. Claim status transitions create inbox notices when collection or missing-stock workflows record them.
 - [x] **Uploads and file storage.** Authenticated staging, image sanitization and thumbnails, transactional lost-request photo attachment, parent-scoped reads, and a cleanup worker. Deployments can store photos in a private Supabase bucket, with a local filesystem option for development. [Storage setup](../README.md#private-photos)
 - [x] **Directory (`directory`).** Exact-email lookup for desk filing and pickup.
-- [ ] **Desk administration and campus setup (`admin`).** Desk dashboard, scoped search and people views, flags, operator provisioning, reference management and settings.
-- [ ] **Audit reads and exports (`audit`).** Scoped audit queries and protected exports.
+- [x] **Desk administration and campus setup (`admin`).** Desk dashboard, scoped search and people views, flags, operator provisioning, reference management and settings.
+- [x] **Audit reads and exports (`audit`).** Scoped audit queries and protected exports.
 
 ## Runtime and ownership
 
@@ -156,7 +156,7 @@ The endpoints below require the DESK_OPERATOR or SUPER_ADMIN role and access to 
 | `GET D/handovers`, `GET D/handovers/{id}` | Completed history including reversals, masked recipient ID, note, operator, timestamp, claim notice snapshot and printable receipt fields. Filter date/operator/recipient/category. |
 | `PATCH D/handovers/{id}`, `POST D/handovers/{id}/reverse` | Correction accepts replacement collector and reason, reversal accepts reason. Require item version and current handover. Preserve originals and reconcile claim/loss outcomes as below. |
 | `GET D/search`, `GET D/people/{id}`, `POST D/people/{id}/flags` | Group scoped item, loss, account and handover results. Person detail returns scoped counts/timeline. File attributed flag against associated reporter with reason. |
-| `GET D/audit`, `GET D/export` | Audit filters by subject, actor, action, participant and date. Export dataset=pending, handovers or audit with matching filters, scope and redaction. Stream CSV, neutralize spreadsheet formula cells and audit export. Browser print uses the same read model. |
+| `GET D/audit`, `GET D/export` | Audit filters by subject, actor, action, participant and date. Export dataset=pending, handovers or audit with matching filters, scope and redaction. Stream CSV, neutralize spreadsheet formula cells and audit export. Lost-request CSV uses the same desk and loss-area scope as staff reads. Exports with more than 10,000 rows require narrower filters. Browser print uses the same read model. |
 
 ### Campus setup
 

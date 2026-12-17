@@ -7,6 +7,7 @@ const RETRY_DELAYS_MS = [30_000, 120_000, 480_000];
 // Keep recovery inside Resend's 24-hour idempotency window, including the send timeout.
 const DELIVERY_WINDOW_MS = 23 * 60 * 60 * 1_000;
 const templates = {
+  EMAIL_OPERATOR_INVITE: { purpose: "OPERATOR_INVITE", path: "/reset-password", subject: "Set up your Foundry operator account" },
   EMAIL_VERIFY: { purpose: "VERIFY_EMAIL", path: "/verify-email", subject: "Verify your Foundry email" },
   EMAIL_PASSWORD_RESET: { purpose: "RESET_PASSWORD", path: "/reset-password", subject: "Reset your Foundry password" },
 };
@@ -15,7 +16,7 @@ async function claim(db, now) {
   const [job] = await db.$queryRaw`
     WITH next_job AS (
       SELECT id FROM campus."OutboxJob"
-      WHERE status = 'QUEUED' AND kind IN ('EMAIL_VERIFY', 'EMAIL_PASSWORD_RESET')
+      WHERE status = 'QUEUED' AND kind IN ('EMAIL_VERIFY', 'EMAIL_PASSWORD_RESET', 'EMAIL_OPERATOR_INVITE')
         AND "nextAttemptAt" <= ${now} AND ("leaseUntil" IS NULL OR "leaseUntil" <= ${now})
       ORDER BY "nextAttemptAt", id
       LIMIT 1 FOR UPDATE SKIP LOCKED
@@ -56,7 +57,7 @@ export function createAuthEmailWorker({ db, sendEmail, appOrigin, now = () => ne
       },
     });
     if (accountToken?.purpose !== template.purpose || accountToken.usedAt || accountToken.user.email !== to
-      || accountToken.user.status === "DISABLED" || (job.kind === "EMAIL_VERIFY" && accountToken.user.emailVerifiedAt)) {
+      || accountToken.user.status === "DISABLED" || (template.purpose !== "RESET_PASSWORD" && accountToken.user.emailVerifiedAt)) {
       return fail("token_unavailable");
     }
     const deadline = Math.min(accountToken.expiresAt.getTime(), job.createdAt.getTime() + DELIVERY_WINDOW_MS);

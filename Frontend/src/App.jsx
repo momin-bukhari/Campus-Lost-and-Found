@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import Activity from './Activity.jsx'
 import AccountEmail from './AccountEmail.jsx'
 import Home from './Home.jsx'
@@ -11,6 +11,8 @@ import { useSession } from './session.js'
 import { navigate, usePageUrl } from './navigation.js'
 import './App.css'
 
+const StaffWorkspace = lazy(() => import('./StaffWorkspace.jsx'))
+
 const pages = {
   '/home': { title: 'Home', component: Home },
   '/report': { title: 'Report a lost item', component: Report },
@@ -22,6 +24,8 @@ const pages = {
   '/reset-password': { title: 'Reset your password', component: AccountEmail },
 }
 
+const staffPath = (path) => /^\/(desk|setup)(\/|$)/.test(path)
+
 function pagePath(url) {
   return url.pathname.replace(/\/$/, '') || '/home'
 }
@@ -31,7 +35,7 @@ function followPageLink(event) {
   const link = event.target.closest?.('a[href]')
   if (!link || link.target || link.hasAttribute('download') || link.getAttribute('href').startsWith('#')) return
   const url = new URL(link.href)
-  if (url.origin !== window.location.origin || !Object.hasOwn(pages, pagePath(url))) return
+  if (url.origin !== window.location.origin || !(Object.hasOwn(pages, pagePath(url)) || staffPath(pagePath(url)))) return
   event.preventDefault()
   link.closest('dialog[open]')?.close()
   if (url.href !== window.location.href) navigate(url)
@@ -47,9 +51,13 @@ const navigation = [
 ]
 
 function Navigation({ path, className, onNavigate }) {
+  const { user } = useSession()
+  const links = user?.role === 'SUPER_ADMIN'
+    ? [{ path: '/setup', label: 'Campus setup', icon: 'home' }, { path: '/desk', label: 'Desk workspace', icon: 'activity' }]
+    : user?.role === 'DESK_OPERATOR' ? [{ path: '/desk', label: 'Desk workspace', icon: 'home' }] : navigation
   return (
     <nav className={className} aria-label="Main navigation">
-      {navigation.map((item) => (
+      {links.map((item) => (
         <a
           key={item.path}
           href={item.path}
@@ -92,10 +100,10 @@ function StudentShell({ path, children }) {
       <div className="sidebar">
         <Logo />
         <Navigation path={path} className="side-nav" />
-        <div className="sidebar-help">
+        {(!user || user.role === 'REPORTER') && <div className="sidebar-help">
           <h2>Lost something?</h2>
           <a href="/report?type=lost">Create a report <Icon name="arrow" size={16} /></a>
-        </div>
+        </div>}
       </div>
       <div className="shell-main">
         <header className="topbar">
@@ -146,12 +154,14 @@ function StudentShell({ path, children }) {
 }
 
 function App() {
-  const { locked } = useSession()
+  const { locked, user } = useSession()
   const url = usePageUrl()
   const path = pagePath(url)
+  const workspace = staffPath(path) || (path === '/home' && user && user.role !== 'REPORTER')
+  const workspacePath = staffPath(path) ? path : user?.role === 'SUPER_ADMIN' ? '/setup' : '/desk'
   const page = pages[path]
   const Page = page?.component
-  const title = locked ? 'Unlock staff session' : page?.title ?? 'Page unavailable'
+  const title = locked ? 'Unlock staff session' : (workspace ? 'Staff workspace' : page?.title ?? 'Page unavailable')
   const previousSection = useRef(path + url.hash)
 
   useEffect(() => {
@@ -191,7 +201,11 @@ function App() {
 
   return (
     <StudentShell path={path}>
-      {Page ? <Page search={url.search} /> : (
+      {workspace ? (
+        <Suspense fallback={<p role="status">Loading staff workspace…</p>}>
+          <StaffWorkspace key={workspacePath + url.search} path={workspacePath} />
+        </Suspense>
+      ) : Page ? <Page search={url.search} /> : (
         <header className="page-title">
           <h1>{title}</h1>
           <p><a href="/home">Back to Home</a></p>
