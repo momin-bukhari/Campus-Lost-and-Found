@@ -1,29 +1,12 @@
-import { randomUUID } from "node:crypto";
-import { Prisma } from "@prisma/client";
 import { recipientEmail } from "../modules/matching/matches.js";
 import { requestDeadlineKey } from "./activity-maintenance.js";
 import { refreshMatches } from "./match-delivery.js";
+import { leaseOutboxJob } from "./outbox-lease.js";
 
 const mailKinds = ["EMAIL_DROPOFF_OUTCOME", "EMAIL_LOSS_REMINDER"];
 const delayByAttempt = [30_000, 120_000, 480_000];
 const deliveryWindow = 23 * 3_600_000;
 const identity = { select: { email: true, emailVerifiedAt: true, status: true } };
-
-async function leaseJob(db, kinds, now) {
-  const [job] = await db.$queryRaw`
-    WITH next_job AS (
-      SELECT id FROM campus."OutboxJob"
-      WHERE status = 'QUEUED' AND kind IN (${Prisma.join(kinds)})
-        AND "nextAttemptAt" <= ${now} AND ("leaseUntil" IS NULL OR "leaseUntil" <= ${now})
-      ORDER BY "nextAttemptAt", id
-      LIMIT 1 FOR UPDATE SKIP LOCKED
-    )
-    UPDATE campus."OutboxJob" AS job
-    SET "leaseToken" = ${randomUUID()}::uuid, "leaseUntil" = ${new Date(now.getTime() + 60_000)}
-    FROM next_job WHERE job.id = next_job.id
-    RETURNING job.id, job."leaseToken", job.kind, job."eventKey", job.payload, job.attempts`;
-  return job;
-}
 
 async function reminder(db, job, origin, now) {
   const loss = await db.lostRequest.findUnique({
@@ -68,7 +51,7 @@ async function dropoff(db, job, origin) {
 
 export function createActivityOutboxWorkers({ db, sendEmail, appOrigin, now = () => new Date() }) {
   async function process(kinds, handle) {
-    const job = await leaseJob(db, kinds, now());
+    const job = await leaseOutboxJob(db, kinds, now());
     if (!job) return null;
     const where = { id: job.id, leaseToken: job.leaseToken, status: "QUEUED" };
     const settle = async (outcome, data) => db.$transaction(async (tx) => {

@@ -52,4 +52,4 @@ export JWT_SECRET
 
 npm run db:generate
 npm run db:migrate
-node --test --test-concurrency=1 tests/integration/lost-requests.js tests/integration/auth-email.js tests/integration/uploads.js tests/integration/matching-activity.js
+node --test --test-concurrency=1 tests/integration/lost-requests.js tests/integration/auth-email.js tests/integration/uploads.js tests/integration/matching-activity.js tests/integration/classification.js
