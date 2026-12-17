@@ -1,22 +1,22 @@
 import express from "express";
-import accountsRoutes from "./modules/admin/accounts.routes.js";
-import setupRoutes from "./modules/admin/setup.routes.js";
-import { campusRecordsRoutes, deskRecordsRoutes } from "./modules/admin/records.routes.js";
+import accountsRoutes from "./modules/admin/routes/accounts.routes.js";
+import setupRoutes from "./modules/admin/routes/setup.routes.js";
+import { campusRecordsRoutes, deskRecordsRoutes } from "./modules/admin/routes/records.routes.js";
 import { authenticate, requireRole } from "./middleware/auth.js";
 import { errorHandler, notFound } from "./middleware/errors.js";
 import { requestId } from "./middleware/request-id.js";
 import authRoutes from "./modules/auth/routes/auth.routes.js";
 import accountLookupRoutes from "./modules/directory/routes/account-lookup.routes.js";
-import deskFoundItemRoutes from "./modules/found-items/desk-found-item.routes.js";
-import foundItemRoutes from "./modules/found-items/found-item.routes.js";
+import deskFoundItemRoutes from "./modules/found-items/routes/desk-found-item.routes.js";
+import foundItemRoutes from "./modules/found-items/routes/found-item.routes.js";
 import lostRequestRoutes from "./modules/lost-requests/routes/lost-request.routes.js";
 import referenceRoutes from "./modules/reference-data/routes/reference.routes.js";
-import { createUploadRouter } from "./modules/uploads/uploads.routes.js";
-import claimsRoutes from "./modules/claims/claims.routes.js";
-import handoversRoutes from "./modules/handovers/handovers.routes.js";
+import { createUploadRouter } from "./modules/uploads/routes/uploads.routes.js";
+import claimsRoutes from "./modules/claims/routes/claims.routes.js";
+import handoversRoutes from "./modules/handovers/routes/handovers.routes.js";
 
-import activityRoutes from "./modules/reporter-activity/activity.routes.js";
-import matchingRoutes from "./modules/matching/matching.routes.js";
+import activityRoutes from "./modules/reporter-activity/routes/activity.routes.js";
+import matchingRoutes from "./modules/matching/routes/matching.routes.js";
 
 export function createApp({ photoStore } = {}) {
   const app = express();

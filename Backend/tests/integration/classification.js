@@ -11,7 +11,7 @@ describe("found-item classification with PostgreSQL", () => {
   before(async () => {
     requireIntegrationDatabase();
     ({ prisma: db } = await import("../../src/config/prisma.js"));
-    ({ queueClassification: queue } = await import("../../src/modules/found-items/found-item.data.js"));
+    ({ queueClassification: queue } = await import("../../src/modules/found-items/data/found-item.data.js"));
     ({ createFoundItemClassificationWorker: createWorker } = await import("../../src/jobs/found-item-classification.js"));
     fixtures = await seedIntegrationFixtures(db, "classification-");
   });

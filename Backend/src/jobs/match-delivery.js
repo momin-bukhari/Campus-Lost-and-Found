@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { runSerializableCommand } from "../services/command-replay.js";
-import { visibleItemWhere } from "../modules/matching/catalogue.js";
-import { eligibleItems, eligibleLosses, matchItemSelect, matchLossSelect, recipientEmail } from "../modules/matching/matches.js";
+import { visibleItemWhere } from "../modules/matching/services/catalogue.js";
+import { eligibleItems, eligibleLosses, matchItemSelect, matchLossSelect, recipientEmail } from "../modules/matching/services/matches.js";
 
 const parkedUntil = new Date("9999-01-01T00:00:00Z");
 const deliveryWindow = 23 * 3_600_000;

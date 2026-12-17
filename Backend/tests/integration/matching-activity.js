@@ -21,7 +21,7 @@ describe("matching, delivery and reporter activity with PostgreSQL", () => {
     const { createActivityOutboxWorkers } = await import("../../src/jobs/activity-outbox.js");
     const { createMatchDeliveryWorker } = await import("../../src/jobs/match-delivery.js");
     ({ checkLostDeadlines: checkDeadlines, checkPendingAge } = await import("../../src/jobs/activity-maintenance.js"));
-    ({ getPublicSummary: summary } = await import("../../src/modules/reporter-activity/activity.js"));
+    ({ getPublicSummary: summary } = await import("../../src/modules/reporter-activity/services/activity.js"));
     fixtures = await seedIntegrationFixtures(db, `activity-${randomUUID().slice(0, 8)}-`);
     server = createApp().listen(0, "127.0.0.1");
     await once(server, "listening");

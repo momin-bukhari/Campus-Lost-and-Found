@@ -1,6 +1,7 @@
 import { AppError } from "../../middleware/errors.js";
-import { foundItemDeskWhere } from "../../modules/found-items/found-item.data.js";
-import { lostRequestDeskWhere, requireDeskScope, servedDeskLocations } from "../../modules/lost-requests/models/lost-request.scope.js";
+import { foundItemDeskWhere } from "../../modules/found-items/data/found-item.data.js";
+import { requireDeskScope, servedDeskLocations } from "../../modules/desks/data/desk-scope.js";
+import { lostRequestDeskWhere } from "../../modules/lost-requests/data/lost-request.scope.js";
 
 export async function readPhoto({ db, store, user, photoId, deskId, size }) {
   const missing = new AppError(404, "NOT_FOUND", "The requested photo was not found.");

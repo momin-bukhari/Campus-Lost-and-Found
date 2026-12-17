@@ -1,5 +1,5 @@
-import { visibleItemWhere } from "../modules/matching/catalogue.js";
-import { recipientEmail } from "../modules/matching/matches.js";
+import { visibleItemWhere } from "../modules/matching/services/catalogue.js";
+import { recipientEmail } from "../modules/matching/services/matches.js";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;

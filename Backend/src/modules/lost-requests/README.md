@@ -44,7 +44,7 @@ Retrieve a photo with a bearer token at its returned URL. Desk URLs include the 
 | Deadline | Effective `OPEN` after `expiresAt` | `EXPIRED` | Returned as `EXPIRED`; the scheduled persistence sweep is outside this module. |
 | Pickup closure | `OPEN` | `CLOSED_COLLECTED` | Reserved for the handover workflow; this module does not expose the transition. |
 
-Invalid transitions and stale updates return `409 INVALID_STATUS_TRANSITION` or `409 STALE_REQUEST`. The transition rules live in `LOST_REQUEST_TRANSITIONS` in the service.
+Invalid transitions and stale updates return `409 INVALID_STATUS_TRANSITION` or `409 STALE_REQUEST`. The [command service](services/lost-request-commands.js) defines the transition rules in `LOST_REQUEST_TRANSITIONS`.
 
 ## Role and terminology mapping
 

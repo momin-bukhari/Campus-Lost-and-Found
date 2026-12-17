@@ -68,9 +68,9 @@ Advance when two eligible losses for one recipient produce one email for the sam
 
 The first superadmin bootstrap and basic desk configuration can start alongside the earlier workflows. Complete the cross-workflow dashboards, search and exports once the records they depend on are available.
 
-- [x] Add controlled first-superadmin bootstrap, operator invitations, desk assignment and revocation, user status changes, reset initiation, and session invalidation when access changes. [Account administration](src/modules/admin/accounts.routes.js)
-- [x] Implement reference and settings management, desk service coverage, safe deactivation of desks and labels, scoped participant flags and resolution, and campus-wide operational records. [Reference and settings](src/modules/admin/setup.routes.js)
-- [x] Implement desk dashboards, scoped search and people views, audit history, and safe CSV exports. Add the corresponding desk and superadmin screens with scoped history, tag lookup, and printing. [Staff workspace](../Frontend/src/StaffWorkspace.jsx)
+- [x] Add controlled first-superadmin bootstrap, operator invitations, desk assignment and revocation, user status changes, reset initiation, and session invalidation when access changes. [Account administration](src/modules/admin/routes/accounts.routes.js)
+- [x] Implement reference and settings management, desk service coverage, safe deactivation of desks and labels, scoped participant flags and resolution, and campus-wide operational records. [Reference and settings](src/modules/admin/routes/setup.routes.js)
+- [x] Implement desk dashboards, scoped search and people views, audit history, and safe CSV exports. Add the corresponding desk and superadmin screens with scoped history, tag lookup, and printing. [Staff workspace](../Frontend/src/features/staff/StaffWorkspace.jsx)
 
 PostgreSQL integration checks cover desk setup, operator invitation, access changes on the next request, pending-stock retirement, scoped history, and CSV exports. The Chrome walkthrough covered sign-in, reference creation, desk dashboards, CSV download, and operator invitation. [Administration integration suite](tests/integration/admin.js)
 

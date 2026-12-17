@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import express from "express";
 import { errorHandler, notFound } from "../src/middleware/errors.js";
 import { requestId } from "../src/middleware/request-id.js";
-import { createHandoversRouter } from "../src/modules/handovers/handovers.routes.js";
-import { createHandoversService } from "../src/modules/handovers/handovers.service.js";
+import { createHandoversRouter } from "../src/modules/handovers/routes/handovers.routes.js";
+import { createHandoversService } from "../src/modules/handovers/services/handovers.service.js";
 import { createHandoversMemoryDb } from "./helpers/handovers-memory-db.js";
 
 const ids = { desk: "11111111-1111-4111-8111-111111111111", operator: "22222222-2222-4222-8222-222222222222",

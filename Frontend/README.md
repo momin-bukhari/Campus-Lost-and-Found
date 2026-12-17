@@ -1,6 +1,6 @@
 # Foundry · Frontend
 
-The React single-page frontend for Foundry (NUST Campus Lost & Found). It provides the public account screens and the reporter-facing lost-item flow. It talks to the Express API in `Backend/` and does not contain business logic of its own.
+The React single-page frontend for Foundry (NUST Campus Lost & Found). It provides account screens, reporter workflows and staff workspaces backed by the Express API in `Backend/`.
 
 ## Technologies
 
@@ -11,29 +11,25 @@ The React single-page frontend for Foundry (NUST Campus Lost & Found). It provid
 
 ## Folder structure
 
-```
-Frontend/
-├── index.html          # HTML entry point; mounts /src/main.jsx
-├── vite.config.js      # React/Compiler plugins and /api proxy for dev and preview
-├── eslint.config.js    # ESLint flat config
-└── src/
-    ├── main.jsx        # React root, wrapped in SessionProvider
-    ├── App.jsx         # Route table, page shell, navigation and layout
-    ├── navigation.js   # History-based client navigation for page links
-    ├── api.js          # HTTP client for /api/v1, token refresh, CSRF, cross-tab logout
-    ├── session.js      # Session context and useSession hook
-    ├── SessionProvider.jsx # Session restore, sign in/out, idle activity, staff lock state
-    ├── useApiResource.js   # Hook that fetches an API path for the signed-in user
-    ├── Home.jsx        # Dashboard page
-    ├── SignIn.jsx      # Sign-in page
-    ├── AccountEmail.jsx # Sign-up, verification, resend and password reset forms
-    ├── StaffUnlock.jsx # Password unlock screen for idle staff sessions
-    ├── Report.jsx      # Four-step lost-item report wizard
-    ├── Activity.jsx    # Personal activity/report list
-    ├── ReportCard.jsx  # Card for a lost report
-    ├── Icon.jsx        # Inline icon set
-    ├── Logo.jsx        # Foundry logo
-    └── *.css           # Page and shell styles
+```text
+src/
+├── main.jsx                React entry point
+├── app/                    Route table, navigation, page shell and global styles
+├── features/
+│   ├── activity/           Reporter activity and report cards
+│   ├── auth/               Sign-in, account email flows and staff unlock
+│   ├── home/               Reporter dashboard
+│   ├── report/             Lost-report page, wizard and step components
+│   └── staff/              Desk and campus setup workspaces
+│       ├── audit/          Audit history
+│       ├── components/     Workspace forms, tables and controls
+│       ├── desk/           Desk overview, queue, inventory and people
+│       ├── records/        Record search, tables and detail
+│       └── setup/          Reference data, accounts and settings
+└── shared/
+    ├── api/                HTTP client and API resource hook
+    ├── session/            Session context and provider
+    └── ui/                 Sitewide icons and logo
 ```
 
 ## Installation
@@ -78,7 +74,7 @@ npm run lint
 
 ## API communication
 
-All API calls go through `src/api.js`:
+The HTTP client lives in [shared/api](src/shared/api/api.js).
 
 - Requests use paths relative to `/api/v1` with `credentials: 'same-origin'`.
 - The access token is held in memory and sent as `Authorization: Bearer …`; it is never stored in browser storage.
@@ -97,6 +93,8 @@ All API calls go through `src/api.js`:
 - **My Activity (`/activity`)**: All activity / My reports / My claims tabs backed by `GET /me/lost-requests`, with pagination. The claims tab currently shows an unavailable message.
 - **Staff session unlock**: when the API reports a locked staff session, the app shows the password unlock screen backed by `POST /auth/unlock`.
 
+- **Staff workspace** (`/desk`, `/setup`) gives operators access to scoped queues, inventory, people and audit history. Superadmins can configure reference data, manage accounts and review campus records.
+
 ## Limitations and pending work
 
 - Found-item reporting is not implemented in the frontend; the "I found an item" choice is shown as unavailable.
@@ -104,6 +102,5 @@ All API calls go through `src/api.js`:
 - No found-item history, editing or withdrawal screens in the frontend.
 - Lost-report editing, closing, extending, reopening, photo uploads and match suggestions are not exposed in the frontend yet.
 - Claims and claim management are not implemented in the frontend.
-- No desk operator, admin or superadmin screens exist in the frontend.
 - Notifications/inbox and account profile management have no frontend screens.
 - The background/design references in `ARCHITECTURE.md` describe the broader target; the pages above are what currently exist.

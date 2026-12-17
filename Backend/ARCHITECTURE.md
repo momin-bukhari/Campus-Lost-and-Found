@@ -4,6 +4,14 @@ A report records what someone saw. Verification records what a desk physically c
 
 This document defines the MVP contract and tracks the backend implementation. The frontend document maps the contract to each screen. The agreed schema-design changes take precedence over the older SRS and module documents. [Frontend page map](../Frontend/ARCHITECTURE.md) · [Agreed changes](../Context/Specification-Changes.md) · [ERD](src/db/ERD.md)
 
+## Source layout
+
+- `src/server.js` starts the server. `src/app.js` mounts feature routes and shared HTTP middleware.
+- `src/modules/` contains the application features. Each feature uses the layers it needs. Route files register endpoints, controllers handle HTTP responses, services implement use cases, validation files define input schemas, and data files hold query shapes and scope rules.
+- `src/modules/desks/data/desk-scope.js` owns desk access and service-location coverage. Features apply that coverage to their own records.
+- `src/services/` contains shared command replay and provider adapters for email, classification and file storage. `src/jobs/` contains worker entry points and background processing.
+- `src/config/` configures the environment and Prisma client. `src/db/` contains the schema, migrations and seeds. `tests/` contains the unit and PostgreSQL integration suites.
+
 ## Implementation checklist
 
 Each checked item covers the scope named on that line. The HTTP contract below describes the full MVP target.
@@ -28,7 +36,7 @@ Each checked item covers the scope named on that line. The HTTP contract below d
 - [x] **Uploads and file storage.** Authenticated staging, image sanitization and thumbnails, transactional lost-request photo attachment, parent-scoped reads, and a cleanup worker. Deployments can store photos in a private Supabase bucket, with a local filesystem option for development. [Storage setup](../README.md#private-photos)
 - [x] **Directory (`directory`).** Exact-email lookup for desk filing and pickup.
 - [x] **Desk administration and campus setup (`admin`).** Desk dashboard, scoped search and people views, flags, operator provisioning, reference management and settings.
-- [x] **Audit reads and exports (`audit`).** Scoped audit queries and protected exports.
+- [x] **Audit reads and exports (`admin`).** Scoped audit queries and protected exports.
 
 ## Runtime and ownership
 

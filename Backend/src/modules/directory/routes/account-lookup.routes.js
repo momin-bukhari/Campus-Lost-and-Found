@@ -5,7 +5,7 @@ import { authenticate, requireActive, requireRole } from "../../../middleware/au
 import { AppError } from "../../../middleware/errors.js";
 import { validate } from "../../../middleware/validate.js";
 import { hashRateLimitKey } from "../../auth/services/crypto.service.js";
-import { requireDeskScope } from "../../lost-requests/models/lost-request.scope.js";
+import { requireDeskScope } from "../../desks/data/desk-scope.js";
 
 const params = z.object({ deskId: z.string().uuid() }).strict();
 const input = z.object({

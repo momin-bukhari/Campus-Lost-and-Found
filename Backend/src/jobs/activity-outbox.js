@@ -1,4 +1,4 @@
-import { recipientEmail } from "../modules/matching/matches.js";
+import { recipientEmail } from "../modules/matching/services/matches.js";
 import { requestDeadlineKey } from "./activity-maintenance.js";
 import { refreshMatches } from "./match-delivery.js";
 import { leaseOutboxJob } from "./outbox-lease.js";

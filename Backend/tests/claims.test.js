@@ -3,8 +3,8 @@ import express from "express";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { errorHandler, notFound } from "../src/middleware/errors.js";
 import { requestId } from "../src/middleware/request-id.js";
-import { createClaimsRouter } from "../src/modules/claims/claims.routes.js";
-import { createClaimsService } from "../src/modules/claims/claims.service.js";
+import { createClaimsRouter } from "../src/modules/claims/routes/claims.routes.js";
+import { createClaimsService } from "../src/modules/claims/services/claims.service.js";
 import { createClaimsMemoryDb } from "./helpers/claims-memory-db.js";
 
 const IDS = {
