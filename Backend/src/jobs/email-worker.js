@@ -3,6 +3,9 @@ import { z } from "zod";
 import "../config/env.js";
 import { prisma } from "../config/prisma.js";
 import { createResendSender } from "../services/email/resend.js";
+import { checkLostDeadlines, checkPendingAge, visibilityMetrics } from "./activity-maintenance.js";
+import { createActivityOutboxWorkers } from "./activity-outbox.js";
+import { createMatchDeliveryWorker } from "./match-delivery.js";
 import { createAuthEmailWorker } from "./auth-email-outbox.js";
 
 const settings = z.object({
@@ -23,30 +26,58 @@ if (!settings.success) {
 }
 
 const { RESEND_API_KEY, MAIL_FROM, APP_ORIGIN } = settings.data;
-const processNext = createAuthEmailWorker({
+const options = {
   db: prisma,
   appOrigin: APP_ORIGIN,
   sendEmail: createResendSender({ apiKey: RESEND_API_KEY, from: MAIL_FROM }),
-});
+};
+const { processMatchRefresh, processNotificationMail } = createActivityOutboxWorkers(options);
+const jobs = [createAuthEmailWorker(options), processMatchRefresh, createMatchDeliveryWorker(options), processNotificationMail];
+let nextMaintenance = 0;
+let nextMetrics = 0;
 
 let running = true;
 process.once("SIGINT", () => { running = false; });
 process.once("SIGTERM", () => { running = false; });
 
-console.log("Account email worker started.");
+console.log("Email and reporter activity worker started.");
 try {
   while (running) {
-    try {
-      const result = await processNext();
-      if (result) {
-        const log = result.outcome === "sent" ? console.log : console.warn;
-        log(`Account email job ${result.jobId}: ${result.outcome}`);
+    let worked = false;
+    for (const processJob of jobs) {
+      if (!running) break;
+      try {
+        const result = await processJob();
+        if (result) {
+          worked = true;
+          console.log(`Worker job ${result.jobId}: ${result.outcome}`);
+        }
+      } catch {
+        console.error("A worker job could not complete. The queue will be polled again.");
       }
-      if (running) await sleep(result ? 500 : 2_000);
-    } catch {
-      console.error("Account email worker could not process a job. It will poll again.");
-      if (running) await sleep(5_000);
     }
+
+    const now = new Date();
+    if (running && now.getTime() >= nextMaintenance) {
+      try {
+        await checkLostDeadlines(prisma, now);
+        await checkPendingAge(prisma, now);
+        nextMaintenance = now.getTime() + 24 * 3_600_000;
+      } catch {
+        console.error("The daily report sweep could not complete. It will retry.");
+        nextMaintenance = now.getTime() + 60_000;
+      }
+    }
+    if (running && now.getTime() >= nextMetrics) {
+      try {
+        console.log("Visibility counts", await visibilityMetrics(prisma, now));
+        nextMetrics = now.getTime() + 3_600_000;
+      } catch {
+        console.error("Visibility counts could not be refreshed. They will retry.");
+        nextMetrics = now.getTime() + 60_000;
+      }
+    }
+    if (running) await sleep(worked ? 500 : 2_000);
   }
 } finally {
   await prisma.$disconnect();
