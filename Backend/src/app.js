@@ -1,4 +1,6 @@
 import express from "express";
+import accountsRoutes from "./modules/admin/accounts.routes.js";
+import { authenticate, requireRole } from "./middleware/auth.js";
 import { errorHandler, notFound } from "./middleware/errors.js";
 import { requestId } from "./middleware/request-id.js";
 import authRoutes from "./modules/auth/routes/auth.routes.js";
@@ -30,6 +32,8 @@ export function createApp({ photoStore } = {}) {
   app.use("/api/v1", deskFoundItemRoutes);
   app.use("/api/v1", referenceRoutes);
   app.use("/api/v1", createUploadRouter({ store: photoStore }));
+
+  app.use("/api/v1/super", authenticate, requireRole("SUPER_ADMIN"), accountsRoutes);
 
   app.get("/health", (_req, res) => {
     res.status(200).json({ data: { status: "ok" } });

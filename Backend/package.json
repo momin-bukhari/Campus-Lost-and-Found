@@ -16,6 +16,7 @@
     "lint": "eslint src tests",
     "db:generate": "prisma generate --schema src/db/schema.prisma",
     "db:migrate": "prisma migrate deploy --schema src/db/schema.prisma",
+    "db:bootstrap-superadmin": "node src/db/seeds/bootstrap-superadmin.js",
     "db:seed": "node src/db/seeds/development.js"
   },
   "dependencies": {

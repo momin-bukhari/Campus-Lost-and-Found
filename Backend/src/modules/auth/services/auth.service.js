@@ -1,6 +1,7 @@
 import argon2 from "argon2";
 import { randomUUID } from "node:crypto";
 import { AppError } from "../../../middleware/errors.js";
+import { queuePasswordLink, revokeSessions } from "./account-email.js";
 import { authRepository } from "../models/auth.repository.js";
 import {
   createCsrfToken,
@@ -17,7 +18,6 @@ const SESSION_MS = 8 * 60 * 60 * 1000;
 const STAFF_IDLE_MS = 15 * 60 * 1000;
 const LOGIN_LOCK_MS = 15 * 60 * 1000;
 const VERIFICATION_MS = 24 * 60 * 60 * 1000;
-const RESET_MS = 60 * 60 * 1000;
 const INVALID_CREDENTIALS = new AppError(401, "INVALID_CREDENTIALS", "Email or password is incorrect.");
 
 const hashPassword = (value) => argon2.hash(value, { type: argon2.argon2id });
@@ -425,18 +425,7 @@ export function createAuthService({
         if (emailLimited) return { rateLimited: emailLimited };
         const user = await tx.user.findUnique({ where: { email }, select: { id: true, email: true } });
         if (!user) return {};
-        const token = generateOpaqueToken();
-        const row = await tx.accountToken.create({
-          data: {
-            userId: user.id,
-            purpose: "RESET_PASSWORD",
-            tokenHash: hashOpaqueToken(token),
-            expiresAt: new Date(current.getTime() + RESET_MS),
-          },
-        });
-        await tx.outboxJob.create({
-          data: outboxJob({ eventKey: `auth.reset:${row.id}`, kind: "EMAIL_PASSWORD_RESET", email, token, now: current }),
-        });
+        await queuePasswordLink(tx, user, current);
         await audit(tx, { actorId: user.id, subjectId: user.id, action: "auth.password.reset.request" });
         return {};
       }, { isolationLevel: "Serializable" });
@@ -449,16 +438,22 @@ export function createAuthService({
       const passwordHash = await passwordHasher.hash(newPassword);
       return db.$transaction(async (tx) => {
         const row = await tx.accountToken.findUnique({ where: { tokenHash: hashOpaqueToken(token) } });
-        if (!row || row.purpose !== "RESET_PASSWORD" || row.usedAt || row.expiresAt <= current) {
+        const invite = row?.purpose === "OPERATOR_INVITE";
+        if (!row || (!invite && row.purpose !== "RESET_PASSWORD") || row.usedAt || row.expiresAt <= current) {
           throw new AppError(400, "INVALID_TOKEN", "This password reset link is invalid or expired.");
         }
-        await tx.user.update({ where: { id: row.userId }, data: { passwordHash, authVersion: { increment: 1 } } });
-        await tx.refreshToken.updateMany({ where: { userId: row.userId, revokedAt: null }, data: { revokedAt: current } });
+        if (invite) {
+          const operator = await tx.user.findUnique({ where: { id: row.userId } });
+          if (operator?.role !== "DESK_OPERATOR" || operator.status === "DISABLED" || operator.emailVerifiedAt) {
+            throw new AppError(400, "INVALID_TOKEN", "This setup link is invalid or expired.");
+          }
+        }
+        await revokeSessions(tx, row.userId, current, { passwordHash, ...(invite && { emailVerifiedAt: current }) });
         await tx.accountToken.updateMany({
-          where: { userId: row.userId, purpose: "RESET_PASSWORD", usedAt: null },
+          where: { userId: row.userId, purpose: row.purpose, usedAt: null },
           data: { usedAt: current },
         });
-        await audit(tx, { actorId: row.userId, subjectId: row.userId, action: "auth.password.reset" });
+        await audit(tx, { actorId: row.userId, subjectId: row.userId, action: invite ? "auth.operator.accepted" : "auth.password.reset" });
         return { reset: true };
       }, { isolationLevel: "Serializable" });
     },
