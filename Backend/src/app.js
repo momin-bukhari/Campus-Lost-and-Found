@@ -8,6 +8,7 @@ import foundItemRoutes from "./modules/found-items/found-item.routes.js";
 import lostRequestRoutes from "./modules/lost-requests/routes/lost-request.routes.js";
 import referenceRoutes from "./modules/reference-data/routes/reference.routes.js";
 import { createUploadRouter } from "./modules/uploads/uploads.routes.js";
+import claimsRoutes from "./modules/claims/claims.routes.js";
 
 export function createApp({ photoStore } = {}) {
   const app = express();
@@ -18,6 +19,7 @@ export function createApp({ photoStore } = {}) {
   app.use(express.json({ limit: "1mb" }));
   app.use("/api/v1", authRoutes);
   app.use("/api/v1", lostRequestRoutes);
+  app.use("/api/v1", claimsRoutes);
   app.use("/api/v1", foundItemRoutes);
   app.use("/api/v1", accountLookupRoutes);
   app.use("/api/v1", deskFoundItemRoutes);
