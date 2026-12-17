@@ -56,10 +56,11 @@ Advance when a two-claimant pickup produces one current receipt and consistent c
 
 Matching can start once found-item visibility, classification, and loss areas are available. Claim outcomes and pickup events can connect to the same inbox once those workflows emit events.
 
-- [ ] Implement live match suggestions and dismissals using category, original find location or whole-school coverage, and dates. Show reasons for each match. Keep staff matches scoped and include walk-ins with no email.
-- [ ] Group match email by found item and normalized recipient, recheck eligibility before sending, and suppress duplicate sends after retries, corrections, or new matching losses. Support seen-item suppression while retaining the applicable inbox entry.
-- [ ] Add reporter inbox reads and read markers, finder verification outcomes, claim outcomes, expiry notices, and reminders keyed to the lost request and its deadline. Extend worker scheduling to handle abandoned leases, pending-age checks, and visibility-dependent aggregates.
-- [ ] Implement the campus return count, reporter dashboard, and combined activity API. Wire match cards, inbox, home, and activity screens to those endpoints.
+- [x] Implement live match suggestions and dismissals using category, original find location or whole-school coverage, and dates. Show reasons for each match. Keep staff matches scoped and include walk-ins with no email.
+- [x] Group match email by found item and normalized recipient, recheck eligibility before sending, and suppress duplicate sends after retries, corrections, or new matching losses. Support seen-item suppression while retaining the applicable inbox entry.
+- [x] Add reporter inbox reads and read markers, finder verification outcomes, claim outcomes, expiry notices, and reminders keyed to the lost request and its deadline. Extend worker scheduling to handle abandoned leases, pending-age checks, and visibility-dependent aggregates.
+- [x] Implement the campus return count, reporter dashboard, and combined activity API.
+- [ ] Wire match cards, inbox, home, and activity screens to those endpoints.
 
 Advance when two eligible losses for one recipient produce one email for the same find, a no-email walk-in has desk matches, and an extension starts a new reminder cycle.
 

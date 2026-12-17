@@ -28,7 +28,7 @@ const commonFields = {
   photos: photoList(newPhoto),
 };
 
-export const createLostRequestSchema = z.object(commonFields).strict();
+export const createLostRequestSchema = z.object({ ...commonFields, seenItemToken: z.string().min(1).max(512).optional() }).strict();
 export const createStaffLostRequestSchema = z.object({
   ...commonFields,
   requesterId: uuid.optional(),

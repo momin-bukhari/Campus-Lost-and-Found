@@ -333,7 +333,10 @@ describe("private photos with PostgreSQL", () => {
     assert.equal(missing.physicalTag, null);
     assert.equal(missing.visibleUntil, second.visibleUntil);
     assert.equal(await db.inboxEntry.count({ where: { userId: fixtures.reporter.id, type: "DROPOFF_NOT_FOUND" } }), 1);
-    assert.equal(await db.outboxJob.count({ where: { kind: "EMAIL_DROPOFF_OUTCOME" } }), 2);
+    assert.equal(await db.outboxJob.count({ where: {
+      kind: "EMAIL_DROPOFF_OUTCOME",
+      eventKey: { in: [held, missing].map(({ id, version }) => `found-item.dropoff:${id}:${version}`) },
+    } }), 2);
     assert.deepEqual(await json(await api(`${deskPath}/pending`, { token: sharedOperator }), 200), []);
     const owner = await json(await api(`/me/found-items/${second.id}`, { token: reporter }), 200);
     assert.equal(owner.history.at(-1).action, "found_item.dropoff_not_found");
