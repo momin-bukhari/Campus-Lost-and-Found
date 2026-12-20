@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import ItemClaim from '../claims/ItemClaim.jsx'
 import { useApiResource } from '../../shared/api/useApiResource.js'
 import AuthenticatedPhoto from '../../shared/photos/AuthenticatedPhoto.jsx'
 import { useSession } from '../../shared/session/session.js'
@@ -51,6 +52,7 @@ function ItemFacts({ item }) {
         </div>
       </div>
       {item.status === 'PENDING_DESK' && <p>The desk has yet to physically verify this drop-off.</p>}
+      <ItemClaim item={item} />
     </section>
   </div>
 }

@@ -1,0 +1,26 @@
+.item-claim {
+  display: grid;
+  gap: 0.625rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.item-claim h2 {
+  font-size: 1.375rem;
+}
+
+.item-claim form {
+  display: grid;
+  gap: 0.625rem;
+}
+
+.item-claim-privacy {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--muted);
+}
+
+.item-claim .btn {
+  justify-self: start;
+}
