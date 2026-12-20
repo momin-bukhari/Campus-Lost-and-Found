@@ -373,6 +373,54 @@ describe("matching, delivery and reporter activity with PostgreSQL", () => {
     assert.equal(await db.auditEvent.count({ where: { subjectId: item.id, action: "found_item.moved_to_desk" } }), 1);
   });
 
+  it("relists expired held and in-place stock once, preserving custody and recording the reason", async () => {
+    const filedAt = new Date(Date.now() - 40 * day);
+    const expired = { foundAt: filedAt, createdAt: filedAt, visibleUntil: new Date(Date.now() - day) };
+    const settings = await db.campusSettings.findUniqueOrThrow({ where: { id: 1 } });
+    for (const stock of [{ status: "HELD_AT_DESK", verifiedAt: filedAt, shelf: "A4" }, { status: "IN_PLACE", deskId: null }]) {
+      const item = await reportItem({ ...expired, ...stock });
+      const path = `/desks/${fixtures.sharedDesk.id}/items/${item.id}/relist`;
+      const input = { reason: "Physical presence confirmed", expectedVersion: item.version };
+      assert.equal((await request(`/items/${item.id}`, reporterToken)).status, 404);
+      assert.equal((await request(path, reporterToken, input)).status, 403);
+      assert.equal((await request(`/desks/${fixtures.otherDesk.id}/items/${item.id}/relist`, otherDeskToken, input)).status, 404);
+      assert.equal((await request(path, deskToken, { ...input, reason: "  " })).status, 422);
+      const started = Date.now();
+      const keys = [randomUUID(), randomUUID()];
+      const results = await Promise.all(keys.map((key) => request(path, deskToken, input, "POST", key)));
+      assert.deepEqual(results.map(({ status }) => status).sort(), [200, 409]);
+      const index = results.findIndex(({ status }) => status === 200);
+      const success = results[index];
+      assert.deepEqual(await request(path, deskToken, input, "POST", keys[index]), success);
+      const renewed = success.body.data;
+      const windowStart = Date.parse(renewed.visibleUntil) - settings.visibilityDays * day;
+      assert.ok(windowStart >= started && windowStart <= Date.now());
+      assert.equal(renewed.version, item.version + 1);
+      assert.equal(renewed.status, item.status);
+      assert.equal(renewed.verifiedAt, item.verifiedAt?.toISOString() ?? null);
+      assert.equal(renewed.physicalTag, item.physicalTag);
+      assert.equal(renewed.shelf, item.shelf);
+      assert.equal(renewed.desk?.id ?? null, item.deskId);
+      assert.equal((await request(`/items/${item.id}`, reporterToken)).status, 200);
+      assert.equal((await request(path, deskToken, { ...input, expectedVersion: renewed.version })).status, 409);
+      const events = await db.auditEvent.findMany({ where: { subjectId: item.id, action: "found_item.relisted" } });
+      assert.equal(events.length, 1);
+      assert.equal(events[0].details.reason, input.reason);
+      assert.equal(events[0].details.previousVisibleUntil, expired.visibleUntil.toISOString());
+      assert.equal(events[0].details.visibleUntil, renewed.visibleUntil);
+    }
+    for (const status of ["PENDING_DESK", "GONE", "NOT_FOUND_AT_DESK", "COLLECTED", "WITHDRAWN"]) {
+      const item = await reportItem({ ...expired, status,
+        deskId: status === "GONE" ? null : fixtures.sharedDesk.id,
+        verifiedAt: ["COLLECTED", "NOT_FOUND_AT_DESK"].includes(status) ? filedAt : null,
+      });
+      const rejected = await request(`/desks/${fixtures.sharedDesk.id}/items/${item.id}/relist`, deskToken, {
+        reason: "Physical check", expectedVersion: item.version,
+      });
+      assert.equal(rejected.status, 409);
+    }
+  });
+
   async function heldItemWithClaim() {
     const item = await reportItem({ status: "HELD_AT_DESK", verifiedAt: new Date() });
     const claim = await db.claim.create({ data: {

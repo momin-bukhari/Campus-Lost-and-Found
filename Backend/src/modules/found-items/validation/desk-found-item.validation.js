@@ -44,6 +44,11 @@ const verificationFields = {
   note: readableText(1000).optional(),
   reason: readableText(500).optional(),
 };
+export const relistInput = z.object({
+  expectedVersion: verificationFields.expectedVersion,
+  reason: readableText(500),
+}).strict();
+
 export const moveToDeskInput = z.object({
   expectedVersion: verificationFields.expectedVersion,
   shelf: readableText(120).optional(),

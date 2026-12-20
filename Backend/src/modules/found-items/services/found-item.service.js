@@ -8,7 +8,7 @@ import {
 import { decodeCursor } from "../validation/found-item.validation.js";
 
 const historyActions = [
-  "found_item.create", "found_item.edit", "found_item.withdraw", "found_item.direct_receipt", "found_item.moved_to_desk",
+  "found_item.create", "found_item.edit", "found_item.withdraw", "found_item.direct_receipt", "found_item.moved_to_desk", "found_item.relisted",
   "found_item.dropoff_confirmed", "found_item.dropoff_not_found",
 ];
 
