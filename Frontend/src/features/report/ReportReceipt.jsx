@@ -1,3 +1,4 @@
+import { recordHref } from '../activity/activityRoutes.js'
 import Icon from '../../shared/ui/Icon.jsx'
 
 const statuses = {
@@ -28,7 +29,7 @@ export default function ReportReceipt({ type, receipt, heading }) {
       {receipt.nextStep === 'MONITOR_REPORT' && (
         <p>Keep this reference. If the item is moved or collected, contact a campus lost and found desk.</p>
       )}
-      <a className="btn yellow" href="/home">Back to Home <Icon name="arrow" size={16} /></a>
+      <a className="btn yellow" href={recordHref('found', receipt.id)}>View found report <Icon name="arrow" size={16} /></a>
     </> : <a className="btn yellow" href="/activity?tab=reports">My activity <Icon name="arrow" size={16} /></a>}
   </section>
 }
