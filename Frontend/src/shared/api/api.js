@@ -27,13 +27,19 @@ class ApiError extends Error {
 }
 
 async function request(path, { method = 'GET', body, headers = {}, signal, format } = {}) {
+  const multipart = body instanceof FormData
+  const json = body !== undefined && !multipart
+  const requestHeaders = new Headers(headers)
+  if (multipart) requestHeaders.delete('Content-Type')
+  if (json && !requestHeaders.has('Content-Type')) requestHeaders.set('Content-Type', 'application/json')
+
   let response
   try {
     response = await fetch('/api/v1' + path, {
       method,
       credentials: 'same-origin',
-      headers: { ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: requestHeaders,
+      body: json ? JSON.stringify(body) : body,
       signal,
     })
   } catch (error) {
