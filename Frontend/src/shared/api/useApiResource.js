@@ -14,7 +14,7 @@ export function useApiResource(path) {
         if (!controller.signal.aborted) setResult({ key, response })
       })
       .catch((error) => {
-        if (!controller.signal.aborted) setResult({ key, error: error.message })
+        if (!controller.signal.aborted) setResult({ key, error: error.message, status: error.status })
       })
     return () => controller.abort()
   }, [api, key, path])

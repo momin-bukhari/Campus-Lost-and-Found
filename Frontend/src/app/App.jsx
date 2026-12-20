@@ -1,5 +1,7 @@
 import { lazy, Suspense, useEffect, useRef } from 'react'
 import Browse from '../features/catalogue/Browse.jsx'
+import ItemDetail from '../features/catalogue/ItemDetail.jsx'
+import { isItemDetailPath } from '../features/catalogue/itemRoutes.js'
 import Activity from '../features/activity/Activity.jsx'
 import AccountEmail from '../features/auth/AccountEmail.jsx'
 import Home from '../features/home/Home.jsx'
@@ -27,6 +29,12 @@ const pages = {
   '/reset-password': { title: 'Reset your password', component: AccountEmail },
 }
 
+const itemPage = { title: 'Found item', component: ItemDetail }
+
+function routePage(path) {
+  return Object.hasOwn(pages, path) ? pages[path] : isItemDetailPath(path) ? itemPage : null
+}
+
 const staffPath = (path) => /^\/(desk|setup)(\/|$)/.test(path)
 
 function pagePath(url) {
@@ -38,7 +46,7 @@ function followPageLink(event) {
   const link = event.target.closest?.('a[href]')
   if (!link || link.target || link.hasAttribute('download') || link.getAttribute('href').startsWith('#')) return
   const url = new URL(link.href)
-  if (url.origin !== window.location.origin || !(Object.hasOwn(pages, pagePath(url)) || staffPath(pagePath(url)))) return
+  if (url.origin !== window.location.origin || !(routePage(pagePath(url)) || staffPath(pagePath(url)))) return
   event.preventDefault()
   link.closest('dialog[open]')?.close()
   if (url.href !== window.location.href) navigate(url)
@@ -52,7 +60,7 @@ function App() {
   const path = pagePath(url)
   const workspace = staffPath(path) || (path === '/home' && user && user.role !== 'REPORTER')
   const workspacePath = staffPath(path) ? path : user?.role === 'SUPER_ADMIN' ? '/setup' : '/desk'
-  const page = pages[path]
+  const page = routePage(path)
   const Page = page?.component
   const pageTitle = Page === Report ? reportTitle(reportType(url.search)) : page?.title
   const title = locked ? 'Unlock staff session' : (workspace ? 'Staff workspace' : pageTitle ?? 'Page unavailable')
@@ -99,7 +107,7 @@ function App() {
         <Suspense fallback={<p role="status">Loading staff workspace…</p>}>
           <StaffWorkspace key={workspacePath + url.search} path={workspacePath} />
         </Suspense>
-      ) : Page ? <Page search={url.search} /> : (
+      ) : Page ? <Page path={path} search={url.search} /> : (
         <header className="page-title">
           <h1>{title}</h1>
           <p><a href="/home">Back to Home</a></p>

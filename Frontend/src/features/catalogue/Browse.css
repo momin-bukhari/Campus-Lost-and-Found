@@ -126,3 +126,10 @@
   color: var(--muted);
   font-size: 0.875rem;
 }
+
+.catalogue-card-text h2 a {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}

@@ -6,6 +6,7 @@ import { useSession } from '../../shared/session/session.js'
 import Icon from '../../shared/ui/Icon.jsx'
 import { cataloguePresentation } from './catalogueCard.js'
 import { browseHref, catalogueQuery, dates, dispositions } from './catalogueQuery.js'
+import { itemDetailHref } from './itemRoutes.js'
 import './Browse.css'
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'Asia/Karachi' })
@@ -82,7 +83,7 @@ function SearchFilters({ query, reference, counts }) {
   </>
 }
 
-function CatalogueCard({ item }) {
+function CatalogueCard({ item, query }) {
   const { title, category, status, deskLabel } = cataloguePresentation(item)
   return <article className="catalogue-card">
     <div className="catalogue-photo">
@@ -91,7 +92,7 @@ function CatalogueCard({ item }) {
     </div>
     <div className="catalogue-card-text">
       <p className="eyebrow">{category}</p>
-      <h2>{title}</h2>
+      <h2><a href={itemDetailHref(item.id, query)}>{title}<Icon name="arrow" size={16} /></a></h2>
       <p><Icon name="pin" size={16} /> {item.foundLocation.name}</p>
       {deskLabel && <p>{deskLabel}</p>}
       <p><Icon name="clock" size={16} /> <time dateTime={item.foundAt}>{dateFormat.format(new Date(item.foundAt))}</time></p>
@@ -120,7 +121,7 @@ function CatalogueResults({ query, reference, retry }) {
         <strong>{response.pageInfo.total}</strong> {response.pageInfo.total === 1 ? 'item' : 'items'} · {items.length} on this page
       </p>
       {items.length ? <div className="catalogue-grid" aria-label="Found items">
-        {items.map((item) => <CatalogueCard key={item.id} item={item} />)}
+        {items.map((item) => <CatalogueCard key={item.id} item={item} query={query} />)}
       </div> : <div className="catalogue-state">
         <span className="icon-tile"><Icon name="search" /></span>
         <h2>{filtered ? 'No items match these filters' : cursor ? 'No more found items' : 'No found items are currently listed'}</h2>
