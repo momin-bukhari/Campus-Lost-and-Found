@@ -58,6 +58,8 @@ export const updateLostRequestSchema = z.object({
 });
 
 export const transitionSchema = z.object({ expectedUpdatedAt: dateTime }).strict();
+export const deskLossNote = transitionSchema.extend({ text: z.string().trim().min(1).max(1000) });
+export const similarLossInput = createLostRequestSchema.pick({ categoryId: true, areas: true });
 export const closeLostRequestSchema = z.object({
   expectedUpdatedAt: dateTime,
   reason: z.enum(["FOUND", "NOT_NEEDED"]),

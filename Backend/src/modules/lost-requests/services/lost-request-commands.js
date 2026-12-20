@@ -1,5 +1,6 @@
 import { AppError } from "../../../middleware/errors.js";
 import { replayCommand, runSerializableCommand, saveCommand } from "../../../services/command-replay.js";
+import { similarOpenLoss } from "./lost-request-duplicates.js";
 import { requireDeskScope } from "../../desks/data/desk-scope.js";
 import { includeRequest } from "../data/lost-request-select.js";
 import { invalidReference } from "./lost-request-errors.js";
@@ -115,6 +116,7 @@ export function createLostRequestCommands({ db, now }) {
         ...includeRequest,
         ...(staff ? { requester: { select: { id: true, name: true, email: true } } } : {}),
       };
+      const similar = await similarOpenLoss(tx, requesterId, input.categoryId, input.areas, current);
       let created = await tx.lostRequest.create({ data, include });
       if (input.photos?.length) {
         await replaceLostRequestPhotos(tx, { record: created, photos: input.photos, uploaderId: user.id, now: current });
@@ -131,6 +133,7 @@ export function createLostRequestCommands({ db, now }) {
         details: { status: "OPEN", categoryId: created.categoryId, areaIds: created.areas.map(({ id }) => id), photoIds: (created.photos ?? []).map(({ id }) => id), filedAtDeskId: staff ? deskId : null },
       });
       const response = toPublicLostRequest(created, { staff, deskId, now: current });
+      response.warnings = similar ? ["SIMILAR_OPEN_REQUEST"] : [];
       await saveCommand(tx, user.id, route, key, input, response, 201);
       return { response };
     });
@@ -238,6 +241,9 @@ export function createLostRequestCommands({ db, now }) {
   }
 
   return {
+    checkSimilar: (user, input) => db.$transaction(async (tx) => ({
+      similarOpenRequest: await similarOpenLoss(tx, user.id, input.categoryId, input.areas, now()),
+    }), { isolationLevel: "RepeatableRead" }),
     create: (user, input, key) => create({ user, input, key }),
     createForDesk: (user, deskId, input, key) => create({ user, deskId, input, key, staff: true }),
     update: (user, id, input, key) => update({ user, id, input, key }),

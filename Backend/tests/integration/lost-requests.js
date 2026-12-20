@@ -126,7 +126,12 @@ describe("lost requests with PostgreSQL", () => {
 
     const path = `/lost-requests/${id}`;
     const saved = await request(path, { token });
-    assert.deepEqual(saved, { status: 200, body: created.body });
+    assert.equal(saved.status, 200);
+    const { history, ...persisted } = saved.body.data;
+    const { warnings, ...submitted } = created.body.data;
+    assert.deepEqual(warnings, []);
+    assert.deepEqual(history.map(({ action }) => action), ["lost_request.create"]);
+    assert.deepEqual(persisted, submitted);
     const mine = await request("/me/lost-requests", { token });
     assert.equal(mine.status, 200);
     assert.equal(mine.body.pageInfo.total, 1);
@@ -139,7 +144,10 @@ describe("lost requests with PostgreSQL", () => {
     const stale = await request(path, { ...edit, body: { ...edit.body, description: "Stale description" }, key: randomUUID() });
     assert.equal(stale.status, 409);
     assert.equal(stale.body.error.code, "STALE_REQUEST");
-    assert.deepEqual(await request(path, { token }), updated);
+    const refreshed = await request(path, { token });
+    const { history: updatedHistory, ...persistedEdit } = refreshed.body.data;
+    assert.deepEqual(updatedHistory.map(({ action }) => action), ["lost_request.create", "lost_request.update"]);
+    assert.deepEqual(persistedEdit, updated.body.data);
     assert.equal(await prisma.auditEvent.count({ where: { subjectId: id, action: "lost_request.create" } }), 1);
     assert.equal(await prisma.auditEvent.count({ where: { subjectId: id, action: "lost_request.update" } }), 1);
   });

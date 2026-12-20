@@ -29,7 +29,8 @@ Advance when signup and password reset messages reach a test mailbox, migrations
 
 Build the found-item data path on top of uploads. Catalogue and desk screens can share the same item states and use their respective read projections.
 
-- [ ] Connect lost-request photo uploads and editing to the reporter screens. Add duplicate warnings, owner-safe history, allowed actions, desk notes, and close-on-behalf. Keep expiry enforcement at request time and add a scheduled sweep to persist expired rows.
+- [x] Provide nonblocking similar-loss checks, owner-safe history, allowed actions, desk notes and close-on-behalf. Persist expired rows in the deadline worker.
+- [ ] Connect lost-request photo uploads and editing to reporter screens.
 - [x] Implement exact-email account lookup for desk filing and pickup. Return a minimal account card, record the lookup, and keep unlinked walk-in details on their report.
 - [x] Implement reporter found-item filing, own list/detail, pre-verification edit and withdrawal. Support in-place finds and pending drop-offs, require a photo, preserve original find location separately from custody desk, and queue classification on intake.
 - [x] Implement the desk pending queue and single verification with physical tags, shelf text, optional notes, and versioned audit and finder outcomes.

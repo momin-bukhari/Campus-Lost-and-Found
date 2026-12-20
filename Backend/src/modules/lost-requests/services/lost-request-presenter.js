@@ -1,12 +1,19 @@
 export const lossReference = (number) => `LR-${String(number).padStart(5, "0")}`;
 export const effectiveLossStatus = (record, now) => record.status === "OPEN" && record.expiresAt <= now ? "EXPIRED" : record.status;
 
-export function toPublicLostRequest(record, { staff = false, deskId = null, now = new Date() } = {}) {
+function ownerActions(status) {
+  if (status === "OPEN") return ["EDIT", "CLOSE", "EXTEND"];
+  if (status === "EXPIRED" || status === "CLOSED_NOT_NEEDED") return ["REOPEN"];
+  return [];
+}
+
+export function toPublicLostRequest(record, { staff = false, deskId = null, active = true, now = new Date() } = {}) {
   const status = effectiveLossStatus(record, now);
   return {
     id: record.id,
     referenceNumber: lossReference(record.referenceNumber),
     status,
+    ...(staff ? {} : { allowedActions: active ? ownerActions(status) : [] }),
     category: record.category ? {
       id: record.category.id,
       name: record.category.name,

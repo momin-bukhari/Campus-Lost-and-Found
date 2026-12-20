@@ -19,6 +19,10 @@ function matches(row, where, tables) {
     if (key === "OR") return value.some((clause) => matches(row, clause, tables));
     if (key === "deskId_userId") return row.deskId === value.deskId && row.userId === value.userId;
     if (key === "actorId_route_key") return row.actorId === value.actorId && row.route === value.route && row.key === value.key;
+    if (key === "location" && value.schoolId) {
+      const location = tables.location.find((entry) => entry.id === row.locationId);
+      return Boolean(location && compare(location.schoolId, value.schoolId));
+    }
     if (key === "areas" && value.some) return tables.lostRequestArea.some((area) => area.lostRequestId === row.id && matches(area, value.some, tables));
     return compare(row[key], value);
   });

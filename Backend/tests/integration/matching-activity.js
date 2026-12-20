@@ -495,6 +495,38 @@ describe("matching, delivery and reporter activity with PostgreSQL", () => {
     assert.equal(corrected.body.data.classificationStatus, "CORRECTED");
   });
 
+  it("warns on overlapping owner losses and keeps desk notes out of reporter history", async () => {
+    const category = await db.category.create({ data: { name: "Loss history " + randomUUID() } });
+    const locationInput = { categoryId: category.id, areas: [{ locationId: fixtures.lossLocation.id }] };
+    const schoolInput = { categoryId: category.id, areas: [{ schoolId: fixtures.lossLocation.schoolId }] };
+    const check = "/lost-requests/check-similar";
+    assert.equal((await request(check, reporterToken, locationInput)).body.data.similarOpenRequest, false);
+    const first = await request("/lost-requests", reporterToken, locationInput);
+    assert.equal(first.status, 201, JSON.stringify(first.body));
+    const loss = first.body.data;
+    assert.deepEqual(loss.warnings, []);
+    assert.equal((await request(check, reporterToken, schoolInput)).body.data.similarOpenRequest, true);
+    const second = await request("/lost-requests", reporterToken, schoolInput);
+    assert.deepEqual(second.body.data.warnings, ["SIMILAR_OPEN_REQUEST"]);
+    const path = `/desks/${fixtures.sharedDesk.id}/lost-requests/${loss.id}`;
+    const input = { text: "Internal counter detail", expectedUpdatedAt: loss.updatedAt };
+    const foreign = `/desks/${fixtures.otherDesk.id}/lost-requests/${loss.id}/notes`;
+    assert.equal((await request(foreign, otherDeskToken, input)).status, 404);
+    const key = randomUUID();
+    const noted = await request(path + "/notes", deskToken, input, "POST", key);
+    assert.equal(noted.status, 201, JSON.stringify(noted.body));
+    assert.deepEqual(await request(path + "/notes", deskToken, input, "POST", key), noted);
+    assert.equal((await request(path, deskToken)).body.data.notes[0].body, input.text);
+    const close = { reason: "NOT_NEEDED", expectedUpdatedAt: loss.updatedAt };
+    assert.equal((await request(path + "/close", deskToken, close)).status, 409);
+    const closed = await request(path + "/close", deskToken, { ...close, expectedUpdatedAt: noted.body.data.updatedAt });
+    assert.equal(closed.body.data.status, "CLOSED_NOT_NEEDED");
+    const mine = (await request(`/lost-requests/${loss.id}`, reporterToken)).body.data;
+    assert.deepEqual(mine.allowedActions, ["REOPEN"]);
+    assert.deepEqual(mine.history.map(({ action }) => action), ["lost_request.create", "lost_request.close_not_needed"]);
+    assert.ok(!JSON.stringify(mine).includes(input.text));
+  });
+
   async function heldItemWithClaim() {
     const item = await reportItem({ status: "HELD_AT_DESK", verifiedAt: new Date() });
     const claim = await db.claim.create({ data: {

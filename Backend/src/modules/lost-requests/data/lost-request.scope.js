@@ -12,8 +12,8 @@ export function lostRequestDeskWhere(deskId, { locationIds, schoolIds }) {
   };
 }
 
-export async function lostRequestStaffScope(tx, user, deskId) {
+export async function lostRequestStaffScope(tx, user, deskId, options) {
   if (user.role === "SUPER_ADMIN" && !deskId) return {};
-  const desk = await requireDeskScope(tx, user, deskId);
+  const desk = await requireDeskScope(tx, user, deskId, options);
   return lostRequestDeskWhere(deskId, await servedDeskLocations(tx, desk));
 }

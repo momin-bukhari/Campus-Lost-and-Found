@@ -9,6 +9,7 @@ import {
   closeLostRequestSchema,
   createLostRequestSchema,
   createStaffLostRequestSchema,
+  deskLossNote, similarLossInput,
   deskIdAndIdParamsSchema,
   deskIdParamsSchema,
   idParamsSchema,
@@ -42,6 +43,18 @@ export function createLostRequestRouter(service = lostRequestService, authentica
   router.get(["/desks/:deskId/lost-requests", "/admin/desks/:deskId/lost-requests"], authenticate, staff, validate(deskIdParamsSchema, "params"), validate(listLostRequestsQuerySchema, "query"), controller.staffList);
   router.post(["/desks/:deskId/lost-requests", "/admin/desks/:deskId/lost-requests"], authenticate, staff, requireActive, requireIdempotencyKey, validate(deskIdParamsSchema, "params"), validate(createStaffLostRequestSchema), controller.staffCreate);
   router.get(["/desks/:deskId/lost-requests/:id", "/admin/desks/:deskId/lost-requests/:id"], authenticate, staff, validate(deskIdAndIdParamsSchema, "params"), controller.staffGet);
+
+  router.post("/lost-requests/check-similar", authenticate, reporter, validate(similarLossInput), async (req, res) => {
+    res.json({ data: await service.checkSimilar(req.user, req.body) });
+  });
+  router.post("/desks/:deskId/lost-requests/:id/notes", authenticate, staff, requireActive, requireIdempotencyKey,
+    validate(deskIdAndIdParamsSchema, "params"), validate(deskLossNote), async (req, res) => {
+      res.status(201).json({ data: await service.addDeskNote(req.user, req.params.deskId, req.params.id, req.body, req.get("idempotency-key")) });
+    });
+  router.post("/desks/:deskId/lost-requests/:id/close", authenticate, staff, requireActive, requireIdempotencyKey,
+    validate(deskIdAndIdParamsSchema, "params"), validate(closeLostRequestSchema), async (req, res) => {
+      res.json({ data: await service.closeForDesk(req.user, req.params.deskId, req.params.id, req.body, req.get("idempotency-key")) });
+    });
 
   return router;
 }

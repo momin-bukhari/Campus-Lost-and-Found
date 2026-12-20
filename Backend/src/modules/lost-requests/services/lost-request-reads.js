@@ -5,6 +5,14 @@ import { includeRequest } from "../data/lost-request-select.js";
 import { invalidReference } from "./lost-request-errors.js";
 import { toPublicLostRequest } from "./lost-request-presenter.js";
 
+const ownerHistoryActions = ["create", "update", "close_found", "close_not_needed", "extend", "reopen", "expire"];
+function lossHistory(tx, id) {
+  return tx.auditEvent.findMany({
+    where: { subjectId: id, subjectType: "LOST_REQUEST", action: { in: ownerHistoryActions.map((name) => "lost_request." + name) } },
+    select: { action: true, createdAt: true }, orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+  });
+}
+
 function parseReference(value) {
   if (!value) return undefined;
   const number = Number(value.replace(/^LR-?/i, ""));
@@ -24,12 +32,6 @@ function pagination(page, pageSize, total) {
 }
 
 export function createLostRequestReads({ db, now, loadStaffMatches }) {
-  async function loadForOwner(id, userId) {
-    const record = await db.lostRequest.findUnique({ where: { id }, include: includeRequest });
-    if (!record || record.requesterId !== userId) throw new AppError(404, "NOT_FOUND", "Lost request was not found.");
-    return record;
-  }
-
   async function list({ user, query, staff = false, deskId = null }) {
     const current = now();
     return db.$transaction(async (tx) => {
@@ -74,7 +76,7 @@ export function createLostRequestReads({ db, now, loadStaffMatches }) {
         tx.lostRequest.count({ where }),
       ]);
       return {
-        data: records.slice(0, pageSize).map((record) => toPublicLostRequest(record, { staff, deskId, now: current })),
+        data: records.slice(0, pageSize).map((record) => toPublicLostRequest(record, { staff, deskId, active: user.status === "ACTIVE", now: current })),
         pageInfo: {
           ...(query.cursor ? { total } : pagination(page, pageSize, total)),
           nextCursor: records.length > pageSize ? encodeLostRequestCursor(records[pageSize - 1], query) : null,
@@ -84,8 +86,11 @@ export function createLostRequestReads({ db, now, loadStaffMatches }) {
   }
 
   async function getOwner({ user, id }) {
-    const record = await loadForOwner(id, user.id);
-    return toPublicLostRequest(record, { now: now() });
+    return db.$transaction(async (tx) => {
+      const record = await tx.lostRequest.findFirst({ where: { id, requesterId: user.id }, include: includeRequest });
+      if (!record) throw new AppError(404, "NOT_FOUND", "Lost request was not found.");
+      return { ...toPublicLostRequest(record, { active: user.status === "ACTIVE", now: now() }), history: await lossHistory(tx, id) };
+    }, { isolationLevel: "RepeatableRead" });
   }
 
   async function getStaff({ user, id, deskId = null }) {
@@ -93,11 +98,14 @@ export function createLostRequestReads({ db, now, loadStaffMatches }) {
       const scope = await lostRequestStaffScope(tx, user, deskId);
       const record = await tx.lostRequest.findFirst({
         where: { id, ...scope },
-        include: { ...includeRequest, requester: { select: { id: true, name: true, email: true } } },
+        include: { ...includeRequest, notes: { orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          select: { id: true, body: true, createdAt: true, author: { select: { id: true, name: true } } } }, requester: { select: { id: true, name: true, email: true } } },
       });
       if (!record) throw new AppError(404, "NOT_FOUND", "Lost request was not found.");
       const current = now();
       const result = toPublicLostRequest(record, { staff: true, deskId, now: current });
+      result.history = await lossHistory(tx, id);
+      result.notes = record.notes ?? [];
       if (!deskId || !loadStaffMatches) return result;
       const { items } = await loadStaffMatches(tx, user, id, current, deskId);
       return { ...result, matches: items };
