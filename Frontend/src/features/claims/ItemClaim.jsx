@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useSession } from '../../shared/session/session.js'
+import { recordHref } from '../activity/activityRoutes.js'
 import Icon from '../../shared/ui/Icon.jsx'
 import './ItemClaim.css'
 import { claimFailure, claimInput, claimStatusLabel, claimUnavailable, createClaimSubmission } from './claimSubmission.js'
@@ -48,6 +49,7 @@ export default function ItemClaim({ item }) {
       Staff at {item.desk?.name ?? 'the custody desk'} will review your private proof.
       Wait for their confirmation before arranging collection.
     </p> : unavailable && <p>{unavailable}</p>}
+    {claim && <a className="text-link" href={recordHref('claims', claim.id)}>View your claim</a>}
     {failure && <p className="form-notice" role="alert">{failure.message}</p>}
     {showForm && <form onSubmit={submit}>
       <p className="item-claim-privacy"><Icon name="shield" />
