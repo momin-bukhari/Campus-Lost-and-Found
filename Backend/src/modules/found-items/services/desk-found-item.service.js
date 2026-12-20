@@ -1,7 +1,7 @@
 import { prisma } from "../../../config/prisma.js";
 import { AppError } from "../../../middleware/errors.js";
 import { replayCommand, runSerializableCommand, saveCommand } from "../../../services/command-replay.js";
-import { replaceReportPhotos } from "../../../services/file-storage/staged-photos.js";
+import { deskPhotoChanges } from "./desk-item-photos.js";
 import { requireDeskScope } from "../../desks/data/desk-scope.js";
 import {
   DAY_MS, checkFoundQuota, checkFoundTime, foundItemInclude, lockFinder,
@@ -55,16 +55,7 @@ async function verifyDropoffItem(tx, user, deskId, id, input) {
 
   const now = new Date();
   const present = input.outcome === "PRESENT";
-  const photosChanged = input.photos && (input.photos.length !== record.photos.length
-    || input.photos.some(({ id: retainedId }, index) => retainedId !== record.photos[index]?.id));
-  if (input.categoryId) {
-    const category = await tx.category.findUnique({ where: { id: input.categoryId }, select: { isActive: true } });
-    requireFoundReference(category, "categoryId");
-  }
-  if (photosChanged) {
-    await replaceReportPhotos(tx, { record, photos: input.photos, uploaderId: user.id, purpose: "FOUND", now });
-  }
-  const refreshClassification = photosChanged && !input.categoryId && record.classificationStatus !== "CORRECTED";
+  const changes = await deskPhotoChanges(tx, user, record, input, now);
   const settings = present ? await tx.campusSettings.findUniqueOrThrow({ where: { id: 1 } }) : null;
   const saved = await tx.foundItem.update({
     where,
@@ -75,19 +66,11 @@ async function verifyDropoffItem(tx, user, deskId, id, input) {
       shelf: input.shelf,
       description: input.description,
       ...(present ? { visibleUntil: new Date(now.getTime() + settings.visibilityDays * DAY_MS) } : {}),
-      ...(photosChanged ? {
-        photoRevision: { increment: 1 },
-        predictedCategoryId: null,
-        predictionConfidence: null,
-        predictionModel: null,
-        predictedAt: null,
-      } : {}),
-      ...(input.categoryId ? { categoryId: input.categoryId, classificationStatus: "CORRECTED" } : {}),
-      ...(refreshClassification ? { categoryId: null, classificationStatus: "PENDING" } : {}),
+      ...changes.data,
     },
     include: deskItemInclude,
   });
-  if (refreshClassification) await queueClassification(tx, saved);
+  if (changes.refreshClassification) await queueClassification(tx, saved);
   const noteText = [input.reason, input.note].filter(Boolean).join("\n\n");
   const note = noteText ? await tx.internalNote.create({ data: { foundItemId: id, authorId: user.id, body: noteText } }) : null;
   await tx.auditEvent.create({ data: {

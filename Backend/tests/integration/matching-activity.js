@@ -458,6 +458,43 @@ describe("matching, delivery and reporter activity with PostgreSQL", () => {
     })).status, 409);
   });
 
+  it("edits desk stock, records private notes and queues explicit reclassification once", async () => {
+    const item = await reportItem();
+    const path = `/desks/${fixtures.sharedDesk.id}/items/${item.id}`;
+    const change = { expectedVersion: item.version, safeDisplayText: "Blue case", description: "Private initials", shelf: "B1" };
+    const edit = await request(path, deskToken, change, "PATCH");
+    assert.equal(edit.status, 200, JSON.stringify(edit.body));
+    assert.equal(edit.body.data.safeDisplayText, change.safeDisplayText);
+    const catalogue = (await request(`/items/${item.id}`, reporterToken)).body.data;
+    assert.equal(catalogue.title, change.safeDisplayText);
+    assert.equal(catalogue.description, undefined);
+    assert.equal((await request(path, deskToken, change, "PATCH")).status, 409);
+    const version = edit.body.data.version;
+    const foreign = `/desks/${fixtures.otherDesk.id}/items/${item.id}`;
+    assert.equal((await request(foreign, otherDeskToken, { ...change, expectedVersion: version }, "PATCH")).status, 404);
+    assert.equal((await request(path, deskToken, { expectedVersion: version, photos: [{ id: randomUUID() }] }, "PATCH")).status, 422);
+    const note = { expectedVersion: version, text: "Counter staff only" };
+    const noteKey = randomUUID();
+    const noted = await request(path + "/notes", deskToken, note, "POST", noteKey);
+    assert.equal(noted.status, 201);
+    assert.equal(noted.body.data.author.id, fixtures.sharedOperator.id);
+    assert.deepEqual(await request(path + "/notes", deskToken, note, "POST", noteKey), noted);
+    assert.equal((await request(path, deskToken)).body.data.notes[0].body, note.text);
+    const owner = await request(`/me/found-items/${item.id}`, restrictedToken);
+    assert.ok(!JSON.stringify(owner.body).includes(note.text));
+    const key = randomUUID();
+    const rerun = { expectedVersion: noted.body.data.version };
+    const queued = await request(path + "/reclassify", deskToken, rerun, "POST", key);
+    assert.equal(queued.status, 202);
+    assert.deepEqual(await request(path + "/reclassify", deskToken, rerun, "POST", key), queued);
+    assert.equal(queued.body.data.classificationStatus, "PENDING");
+    assert.equal(await db.outboxJob.count({ where: { eventKey: `found-item.classify:${item.id}:2` } }), 1);
+    const corrected = await request(path, deskToken, {
+      expectedVersion: queued.body.data.version, categoryId: fixtures.category.id,
+    }, "PATCH");
+    assert.equal(corrected.body.data.classificationStatus, "CORRECTED");
+  });
+
   async function heldItemWithClaim() {
     const item = await reportItem({ status: "HELD_AT_DESK", verifiedAt: new Date() });
     const claim = await db.claim.create({ data: {

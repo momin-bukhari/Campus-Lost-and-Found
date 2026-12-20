@@ -3,10 +3,9 @@ import { AppError } from "../../../middleware/errors.js";
 import { replayCommand, runSerializableCommand, saveCommand } from "../../../services/command-replay.js";
 import { requireDeskScope, servedDeskLocations } from "../../desks/data/desk-scope.js";
 import { foundItemDeskWhere } from "../data/found-item.data.js";
-import { presentDeskItem } from "../data/desk-item.data.js";
 
-export function runDeskItemCommand(user, deskId, id, input, key, action, apply) {
-  const route = `POST:/desks/${deskId}/items/${id}/${action}`;
+export function runDeskItemCommand(user, deskId, id, input, key, action, apply, status = 200) {
+  const route = action ? `POST:/desks/${deskId}/items/${id}/${action}` : `PATCH:/desks/${deskId}/items/${id}`;
   return runSerializableCommand(prisma, async (tx) => {
     const desk = await requireDeskScope(tx, user, deskId, { write: true });
     const { locationIds } = await servedDeskLocations(tx, desk);
@@ -21,9 +20,8 @@ export function runDeskItemCommand(user, deskId, id, input, key, action, apply) 
     if (item.version !== input.expectedVersion) {
       throw new AppError(409, "STALE_VERSION", "The item has changed. Reload it and try again.");
     }
-    const saved = await apply(tx, item);
-    const response = presentDeskItem(saved, deskId);
-    await saveCommand(tx, user.id, route, key, input, response);
+    const response = await apply(tx, item);
+    await saveCommand(tx, user.id, route, key, input, response, status);
     return response;
   });
 }

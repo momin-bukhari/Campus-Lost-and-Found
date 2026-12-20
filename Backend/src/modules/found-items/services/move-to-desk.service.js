@@ -1,6 +1,6 @@
 import { AppError } from "../../../middleware/errors.js";
 import { DAY_MS } from "../data/found-item.data.js";
-import { deskItemInclude } from "../data/desk-item.data.js";
+import { deskItemInclude, presentDeskItem } from "../data/desk-item.data.js";
 import { runDeskItemCommand } from "./desk-item-command.js";
 
 export function moveToDesk(user, deskId, id, input, key) {
@@ -25,6 +25,6 @@ export function moveToDesk(user, deskId, id, input, key) {
         previousVisibleUntil: item.visibleUntil, visibleUntil: saved.visibleUntil, verifiedAt,
       },
     } });
-    return saved;
+    return presentDeskItem(saved, deskId);
   });
 }

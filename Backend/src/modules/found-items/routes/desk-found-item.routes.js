@@ -4,10 +4,11 @@ import { requireIdempotencyKey } from "../../../middleware/idempotency.js";
 import { validate } from "../../../middleware/validate.js";
 import { bulkVerifyAtDesk, changeCustody, createAtDesk, verifyAtDesk } from "../services/desk-found-item.service.js";
 import { relistAtDesk } from "../services/relist.service.js";
+import { editAtDesk, noteAtDesk, reclassifyAtDesk } from "../services/desk-item-edits.service.js";
 import { mergeAtDesk } from "../services/merge.service.js";
 import { moveToDesk } from "../services/move-to-desk.service.js";
 import { pendingAtDesk } from "../services/pending-items.service.js";
-import { bulkVerification, custodyChange, deskFoundItemParams, deskIntake, deskParams, inventoryQuery, mergeInput, moveToDeskInput, pendingQuery, relistInput, verifyDropoff } from "../validation/desk-found-item.validation.js";
+import { bulkVerification, custodyChange, deskFoundItemParams, deskIntake, deskItemEdit, deskItemNote, deskVersion, deskParams, inventoryQuery, mergeInput, moveToDeskInput, pendingQuery, relistInput, verifyDropoff } from "../validation/desk-found-item.validation.js";
 import { inventoryAtDesk, inventoryItemAtDesk } from "../services/desk-inventory.service.js";
 import { recordSighting } from "../services/sightings.service.js";
 import { sightingInput } from "../validation/found-item.validation.js";
@@ -73,6 +74,21 @@ router.post("/desks/:deskId/items/:id/relist", ...staffWrite, validate(deskFound
 router.post("/desks/:deskId/items/:id/merge", ...staffWrite, validate(deskFoundItemParams, "params"), validate(mergeInput), async (req, res) => {
   const data = await mergeAtDesk(req.user, req.params.deskId, req.params.id, req.body, req.get("idempotency-key"));
   res.set("Cache-Control", "no-store").json({ data });
+});
+
+router.patch("/desks/:deskId/items/:id", ...staffWrite, validate(deskFoundItemParams, "params"), validate(deskItemEdit), async (req, res) => {
+  const data = await editAtDesk(req.user, req.params.deskId, req.params.id, req.body, req.get("idempotency-key"));
+  res.set("Cache-Control", "no-store").json({ data });
+});
+
+router.post("/desks/:deskId/items/:id/reclassify", ...staffWrite, validate(deskFoundItemParams, "params"), validate(deskVersion), async (req, res) => {
+  const data = await reclassifyAtDesk(req.user, req.params.deskId, req.params.id, req.body, req.get("idempotency-key"));
+  res.set("Cache-Control", "no-store").status(202).json({ data });
+});
+
+router.post("/desks/:deskId/items/:id/notes", ...staffWrite, validate(deskFoundItemParams, "params"), validate(deskItemNote), async (req, res) => {
+  const data = await noteAtDesk(req.user, req.params.deskId, req.params.id, req.body, req.get("idempotency-key"));
+  res.set("Cache-Control", "no-store").status(201).json({ data });
 });
 
 export default router;

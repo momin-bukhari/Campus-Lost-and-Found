@@ -44,6 +44,17 @@ const verificationFields = {
   note: readableText(1000).optional(),
   reason: readableText(500).optional(),
 };
+export const deskVersion = z.object({ expectedVersion: verificationFields.expectedVersion }).strict();
+export const deskItemNote = deskVersion.extend({ text: readableText(1000) });
+export const deskItemEdit = deskVersion.extend({
+  description: z.string().trim().max(500).nullable().optional(),
+  safeDisplayText: readableText(500).nullable().optional(),
+  shelf: readableText(120).nullable().optional(),
+  foundLocationId: uuid.optional(),
+  categoryId: uuid.optional(),
+  photos: finalPhotos.optional(),
+}).refine((input) => Object.keys(input).length > 1, "Supply at least one field to change.");
+
 export const mergeInput = z.object({
   duplicateId: uuid,
   expectedVersion: verificationFields.expectedVersion,
