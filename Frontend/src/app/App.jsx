@@ -3,6 +3,8 @@ import Browse from '../features/catalogue/Browse.jsx'
 import ItemDetail from '../features/catalogue/ItemDetail.jsx'
 import { isItemDetailPath } from '../features/catalogue/itemRoutes.js'
 import Activity from '../features/activity/Activity.jsx'
+import PersonalRecord from '../features/activity/PersonalRecord.jsx'
+import { isRecordPath } from '../features/activity/activityRoutes.js'
 import AccountEmail from '../features/auth/AccountEmail.jsx'
 import Home from '../features/home/Home.jsx'
 import Report from '../features/report/Report.jsx'
@@ -30,9 +32,12 @@ const pages = {
 }
 
 const itemPage = { title: 'Found item', component: ItemDetail }
+const personalPage = { title: 'Personal record', component: PersonalRecord }
 
 function routePage(path) {
-  return Object.hasOwn(pages, path) ? pages[path] : isItemDetailPath(path) ? itemPage : null
+  if (Object.hasOwn(pages, path)) return pages[path]
+  if (isItemDetailPath(path)) return itemPage
+  return isRecordPath(path) ? personalPage : null
 }
 
 const staffPath = (path) => /^\/(desk|setup)(\/|$)/.test(path)

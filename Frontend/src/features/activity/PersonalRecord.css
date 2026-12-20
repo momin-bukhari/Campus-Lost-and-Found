@@ -1,0 +1,80 @@
+.record-back {
+  display: inline-block;
+  margin-bottom: 1rem;
+}
+
+.record-content {
+  display: grid;
+  gap: 1.25rem;
+  max-width: 57rem;
+}
+
+.record-content section,
+.record-edit,
+.record-confirm {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  background: var(--white);
+}
+
+.record-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.record-facts dt {
+  font-weight: 650;
+}
+
+.record-facts dd {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.record-photos,
+.record-area-edit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.record-photos li {
+  display: grid;
+  gap: 0.375rem;
+  width: min(100%, 9rem);
+}
+
+.record-photos img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  background: var(--mint);
+}
+
+.record-edit fieldset {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+}
+
+.record-area-edit li {
+  display: grid;
+  gap: 0.375rem;
+  flex: 1 1 15rem;
+  align-content: start;
+}
+
+.record-proof {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
