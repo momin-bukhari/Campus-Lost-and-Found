@@ -44,6 +44,12 @@ const verificationFields = {
   note: readableText(1000).optional(),
   reason: readableText(500).optional(),
 };
+export const custodyChange = z.object({
+  action: z.enum(["MARK_MISSING", "FOUND_AGAIN"]),
+  expectedVersion: verificationFields.expectedVersion,
+  note: readableText(1000),
+}).strict();
+
 export const verifyDropoff = z.discriminatedUnion("outcome", [
   z.object({
     ...verificationFields, outcome: z.literal("PRESENT"),

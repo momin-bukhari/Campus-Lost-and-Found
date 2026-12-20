@@ -52,12 +52,12 @@ describe("matching, delivery and reporter activity with PostgreSQL", () => {
     await db?.$disconnect();
   });
 
-  async function request(path, token, body, method = body ? "POST" : "GET") {
+  async function request(path, token, body, method = body ? "POST" : "GET", key = randomUUID()) {
     const response = await fetch(base + path, {
       method, signal: AbortSignal.timeout(10_000),
       headers: {
         ...(token ? { authorization: `Bearer ${token}` } : {}),
-        ...(body ? { "content-type": "application/json", "idempotency-key": randomUUID() } : {}),
+        ...(body ? { "content-type": "application/json", "idempotency-key": key } : {}),
       },
       body: JSON.stringify(body),
     });
@@ -248,5 +248,59 @@ describe("matching, delivery and reporter activity with PostgreSQL", () => {
     await db.handover.update({ where: { id: receipt.id }, data: { reversedAt: new Date("2027-01-01T00:01:00Z") } });
     assert.equal((await summary(db, new Date("2027-01-01T00:02:00Z"))).completedReturns, 0);
     assert.equal((await request("/public/summary")).status, 200);
+  });
+
+  async function heldItemWithClaim() {
+    const item = await reportItem({ status: "HELD_AT_DESK", verifiedAt: new Date() });
+    const claim = await db.claim.create({ data: {
+      foundItemId: item.id, reporterId: fixtures.reporter.id, proof: "distinctive private detail",
+    } });
+    return { item, claim, path: `/desks/${fixtures.sharedDesk.id}/items/${item.id}/custody` };
+  }
+
+  it("closes claims once on missing stock and restores only the listing on recovery", async () => {
+    const { item, claim, path } = await heldItemWithClaim();
+    const key = randomUUID();
+    const input = { action: "MARK_MISSING", expectedVersion: item.version, note: "Shelf checked" };
+    assert.equal((await request(path, otherDeskToken, input)).status, 404);
+    const missing = await request(path, deskToken, input, "POST", key);
+    assert.equal(missing.status, 200, JSON.stringify(missing.body));
+    assert.deepEqual(await request(path, deskToken, input, "POST", key), missing);
+    assert.equal((await request(`/items/${item.id}`, reporterToken)).status, 404);
+    const recovered = await request(path, deskToken, {
+      action: "FOUND_AGAIN", expectedVersion: missing.body.data.version, note: "Located on shelf B",
+    });
+    assert.equal(recovered.status, 200, JSON.stringify(recovered.body));
+    assert.equal(recovered.body.data.status, "HELD_AT_DESK");
+    assert.equal(recovered.body.data.physicalTag, item.physicalTag);
+    assert.equal((await request(`/items/${item.id}`, reporterToken)).status, 200);
+    const settings = await db.campusSettings.findUniqueOrThrow({ where: { id: 1 } });
+    assert.equal(Date.parse(recovered.body.data.visibleUntil) - Date.parse(recovered.body.data.verifiedAt), settings.visibilityDays * day);
+    assert.equal((await db.claim.findUniqueOrThrow({ where: { id: claim.id } })).status, "CLOSED");
+    assert.equal(await db.inboxEntry.count({ where: {
+      userId: fixtures.reporter.id, type: "CLAIM_CLOSED", target: { path: ["claimId"], equals: claim.id },
+    } }), 1);
+  });
+
+  it("commits exactly one of a racing missing check and pickup", async () => {
+    const { item, claim, path } = await heldItemWithClaim();
+    const login = await request("/auth/login", null, { email: fixtures.overlappingOperator.email, password: fixtures.password });
+    const [missing, pickup] = await Promise.all([
+      request(path, deskToken, { action: "MARK_MISSING", expectedVersion: item.version, note: "Shelf empty" }),
+      request(`/desks/${fixtures.sharedDesk.id}/handovers`, login.body.data.accessToken, {
+        itemId: item.id, expectedVersion: item.version, recipientId: fixtures.reporter.id,
+      }),
+    ]);
+    const collected = pickup.status === 201;
+    assert.deepEqual([missing.status, pickup.status], collected ? [409, 201] : [200, 409]);
+    const saved = await db.foundItem.findUniqueOrThrow({ where: { id: item.id } });
+    assert.equal(saved.version, item.version + 1);
+    assert.equal(saved.status, collected ? "COLLECTED" : "NOT_FOUND_AT_DESK");
+    assert.equal(await db.handover.count({ where: { foundItemId: item.id } }), collected ? 1 : 0);
+    assert.equal((await db.claim.findUniqueOrThrow({ where: { id: claim.id } })).status, collected ? "FULFILLED" : "CLOSED");
+    const notices = await db.inboxEntry.findMany({ where: {
+      userId: fixtures.reporter.id, target: { path: ["foundItemId"], equals: item.id },
+    } });
+    assert.deepEqual(notices.map(({ type }) => type), [collected ? "CLAIM_FULFILLED" : "CLAIM_CLOSED"]);
   });
 });

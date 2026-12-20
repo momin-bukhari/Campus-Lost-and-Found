@@ -2,9 +2,9 @@ import { Router } from "express";
 import { authenticate, requireActive, requireRole } from "../../../middleware/auth.js";
 import { requireIdempotencyKey } from "../../../middleware/idempotency.js";
 import { validate } from "../../../middleware/validate.js";
-import { createAtDesk, verifyAtDesk } from "../services/desk-found-item.service.js";
+import { changeCustody, createAtDesk, verifyAtDesk } from "../services/desk-found-item.service.js";
 import { pendingAtDesk } from "../services/pending-items.service.js";
-import { deskFoundItemParams, deskIntake, deskParams, inventoryQuery, pendingQuery, verifyDropoff } from "../validation/desk-found-item.validation.js";
+import { custodyChange, deskFoundItemParams, deskIntake, deskParams, inventoryQuery, pendingQuery, verifyDropoff } from "../validation/desk-found-item.validation.js";
 import { inventoryAtDesk, inventoryItemAtDesk } from "../services/desk-inventory.service.js";
 
 const router = Router();
@@ -23,6 +23,14 @@ router.get("/desks/:deskId/items/:id", ...staff, validate(deskFoundItemParams, "
   const data = await inventoryItemAtDesk(req.user, req.params.deskId, req.params.id);
   res.set("Cache-Control", "no-store").json({ data });
 });
+
+router.post("/desks/:deskId/items/:id/custody",
+  ...staffWrite, validate(deskFoundItemParams, "params"), validate(custodyChange),
+  async (req, res) => {
+    const { deskId, id } = req.params;
+    const data = await changeCustody(req.user, deskId, id, req.body, req.get("idempotency-key"));
+    res.set("Cache-Control", "no-store").json({ data });
+  });
 
 router.post("/desks/:deskId/items/:id/verify",
   ...staffWrite, validate(deskFoundItemParams, "params"), validate(verifyDropoff),

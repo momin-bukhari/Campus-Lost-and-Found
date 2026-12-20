@@ -48,7 +48,7 @@ export function createHandoversService({ db = defaultDb, now = () => new Date() 
     if (item.status !== HANDOVER_TRANSITIONS.COMPLETE.from[0]) fail(409, "INVALID_TRANSITION", "Only held items can be handed over.");
     const duplicate = await tx.handover.findFirst({ where: { foundItemId: item.id, reversedAt: null }, select: { id: true } });
     if (duplicate) fail(409, "HANDOVER_ALREADY_COMPLETED", "This item already has a current handover.");
-    const recipient = await recipientRecord(tx, input);
+    const { collectorStatus, ...recipient } = await recipientRecord(tx, input);
     const claims = await tx.claim.findMany({ where: { foundItemId: item.id, status: "ACTIVE" }, select: { id: true, reporterId: true, status: true } });
     const winning = recipient.recipientId ? claims.find((claim) => claim.reporterId === recipient.recipientId) ?? null : null;
     let lost = null;
@@ -66,7 +66,7 @@ export function createHandoversService({ db = defaultDb, now = () => new Date() 
       activeClaimIds: claims.map((claim) => claim.id), claimBeforeStates: claims.map(({ id, status }) => ({ id, status })),
       lostRequestBefore: lost ? { id: lost.id, status: lost.status, updatedAt: lost.updatedAt.toISOString() } : null,
       finderIsCollector: Boolean(item.finderId && item.finderId === recipient.recipientId),
-      collectorRestricted: recipient.collectorStatus === "RESTRICTED", collectorHasActiveFlag: Boolean(collectorFlag) };
+      collectorRestricted: collectorStatus === "RESTRICTED", collectorHasActiveFlag: Boolean(collectorFlag) };
     const receipt = await tx.handover.create({ data: { foundItemId: item.id, claimId: winning?.id ?? null, operatorId: user.id,
       ...recipient, handedOverAt: now(), note: input.note ?? null, decisionSnapshot, replacesHandoverId }, select: { id: true } });
     await tx.foundItem.update({ where: { id: item.id }, data: { status: HANDOVER_TRANSITIONS.COMPLETE.to, version: { increment: 1 } } });
@@ -76,10 +76,7 @@ export function createHandoversService({ db = defaultDb, now = () => new Date() 
       decisionSnapshot.lostRequestAfterUpdatedAt = closed.updatedAt.toISOString();
       await tx.handover.update({ where: { id: receipt.id }, data: { decisionSnapshot } });
     }
-    const noticeTargets = new Map();
-    for (const claim of claims) noticeTargets.set(claim.reporterId, claim.id === winning?.id ? "CLAIM_FULFILLED" : "CLAIM_CLOSED");
-    for (const [userId, type] of noticeTargets) await tx.inboxEntry.create({ data: { userId, type,
-      sourceKey: `handover:${receipt.id}:${type}`, target: { foundItemId: item.id, handoverId: receipt.id } } });
+    // Claim status updates enqueue inbox notices through the claim_outcome trigger.
     await tx.auditEvent.create({ data: { actorId: user.id, actorRole: user.role, deskId: item.deskId, action: "HANDOVER_COMPLETED",
       subjectType: "HANDOVER", subjectId: receipt.id, details: { foundItemId: item.id, recipientId: recipient.recipientId,
         claimId: winning?.id ?? null, closedClaimIds: claims.filter((claim) => claim.id !== winning?.id).map((claim) => claim.id),

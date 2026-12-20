@@ -168,3 +168,54 @@ export function createAtDesk(user, deskId, input, key) {
     return response;
   });
 }
+
+export function changeCustody(user, deskId, id, input, key) {
+  const route = `POST:/desks/${deskId}/items/${id}/custody`;
+  return runSerializableCommand(prisma, async (tx) => {
+    await requireDeskScope(tx, user, deskId, { write: true });
+    const cached = await replayCommand(tx, user.id, route, key, input);
+    if (cached) return cached;
+
+    const [item] = await tx.$queryRaw`
+      SELECT status::text, version, "verifiedAt", "visibleUntil" FROM campus."FoundItem"
+      WHERE id = ${id}::uuid AND "deskId" = ${deskId}::uuid FOR UPDATE
+    `;
+    if (!item) throw new AppError(404, "NOT_FOUND", "Found report was not found at this desk.");
+    if (item.version !== input.expectedVersion) {
+      throw new AppError(409, "STALE_VERSION", "This found report has changed. Reload it and try again.");
+    }
+
+    const missing = input.action === "MARK_MISSING";
+    if (item.status !== (missing ? "HELD_AT_DESK" : "NOT_FOUND_AT_DESK")) {
+      throw new AppError(409, "INVALID_TRANSITION", "This custody change is unavailable for the current item status.");
+    }
+
+    const data = { status: missing ? "NOT_FOUND_AT_DESK" : "HELD_AT_DESK", version: { increment: 1 } };
+    let closedClaims = [];
+    if (missing) {
+      // The claim_outcome database trigger records one neutral inbox notice per closure.
+      closedClaims = await tx.claim.updateManyAndReturn({
+        where: { foundItemId: id, status: "ACTIVE" }, data: { status: "CLOSED" }, select: { id: true },
+      });
+    } else {
+      const settings = await tx.campusSettings.findUniqueOrThrow({ where: { id: 1 } });
+      data.verifiedAt = new Date();
+      data.visibleUntil = new Date(data.verifiedAt.getTime() + settings.visibilityDays * DAY_MS);
+    }
+    const saved = await tx.foundItem.update({ where: { id }, data, include: deskItemInclude });
+    const note = await tx.internalNote.create({ data: { foundItemId: id, authorId: user.id, body: input.note } });
+    await tx.auditEvent.create({ data: {
+      actorId: user.id, actorRole: user.role, deskId, subjectType: "FOUND_ITEM", subjectId: id,
+      action: missing ? "found_item.marked_missing" : "found_item.found_again",
+      details: {
+        from: item.status, to: saved.status, version: saved.version, noteId: note.id,
+        previousVerifiedAt: item.verifiedAt, previousVisibleUntil: item.visibleUntil,
+        verifiedAt: saved.verifiedAt, visibleUntil: saved.visibleUntil,
+        closedClaimIds: closedClaims.map(({ id }) => id),
+      },
+    } });
+    const response = presentDeskItem(saved, deskId);
+    await saveCommand(tx, user.id, route, key, input, response);
+    return response;
+  });
+}
