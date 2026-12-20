@@ -527,6 +527,43 @@ describe("matching, delivery and reporter activity with PostgreSQL", () => {
     assert.ok(!JSON.stringify(mine).includes(input.text));
   });
 
+  it("groups contested stock and scopes claim proof, related losses and the pickup schedule", async () => {
+    const category = await db.category.create({ data: { name: "Queue " + randomUUID() } });
+    const item = await reportItem({ status: "HELD_AT_DESK", verifiedAt: new Date(), categoryId: category.id });
+    const unclaimed = await reportItem({ status: "HELD_AT_DESK", verifiedAt: new Date() });
+    const path = `/desks/${fixtures.sharedDesk.id}`;
+    const filed = await request("/lost-requests", reporterToken, { categoryId: category.id,
+      areas: [{ locationId: fixtures.lossLocation.id }], proofDetail: "Blue zip" });
+    assert.equal(filed.status, 201);
+    const outOfScope = await request("/lost-requests", reporterToken, { categoryId: category.id,
+      areas: [{ locationId: fixtures.otherDesk.locationId }], proofDetail: "Other desk only" });
+    assert.equal(outOfScope.status, 201);
+    const first = await request(`/items/${item.id}/claims`, reporterToken, { proof: "Has a blue zipper" });
+    assert.equal(first.status, 201);
+    await db.claim.create({ data: { foundItemId: item.id, reporterId: fixtures.restricted.id, proof: "Competing claimant" } });
+    const review = await request(path + "/claims?itemId=" + item.id, deskToken);
+    assert.equal(review.status, 200, JSON.stringify(review.body));
+    const [group] = review.body.data;
+    assert.equal(group.contested, true);
+    assert.equal(group.version, item.version + 1);
+    assert.equal(group.activeClaimCount, 2);
+    assert.deepEqual(group.claims[0].lostRequests.map(({ id }) => id), [filed.body.data.id]);
+    assert.equal(group.claims[0].proof, first.body.data.proof);
+    assert.ok(!JSON.stringify(review.body).includes("Other desk only"));
+    const foreign = await request(`/desks/${fixtures.otherDesk.id}/claims?itemId=${item.id}`, otherDeskToken);
+    assert.deepEqual(foreign.body.data, []);
+    const schedule = await request(path + "/schedule", deskToken);
+    assert.equal(schedule.body.data[0].contested, true);
+    assert.equal((await request(path + "/schedule?itemId=" + unclaimed.id, deskToken)).body.pageInfo.total, 0);
+    assert.equal((await request(path + "/schedule?includeUnclaimed=true&itemId=" + unclaimed.id, deskToken)).body.pageInfo.total, 1);
+    const withdrawn = await request(`/claims/${first.body.data.id}/withdraw`, reporterToken, { expectedUpdatedAt: first.body.data.createdAt });
+    assert.equal(withdrawn.status, 200);
+    const history = await request(path + "/claims?includeClosed=true&itemId=" + item.id, deskToken);
+    assert.equal(history.body.data[0].version, item.version + 2);
+    assert.equal(history.body.data[0].contested, false);
+    assert.equal(history.body.data[0].claims.length, 2);
+  });
+
   async function heldItemWithClaim() {
     const item = await reportItem({ status: "HELD_AT_DESK", verifiedAt: new Date() });
     const claim = await db.claim.create({ data: {

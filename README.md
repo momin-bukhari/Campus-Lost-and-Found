@@ -16,9 +16,11 @@ The backend currently implements:
 - Authenticated image staging/upload, private photo storage and parent-scoped photo access control.
 - Reporter found-item filing and history (in-place finds and pending drop-offs, own list/detail).
 - Found-item editing and withdrawal before verification.
-- Desk pending queue and drop-off verification.
+- Single and bulk drop-off verification, sightings, move-to-desk, missing and recovery checks, relisting and duplicate merges.
 - Direct desk intake and on-behalf filing for linked accounts, walk-ins or an unknown finder.
-- Desk inventory listing and detail (scoped stock reads, tag lookup, notes and verification history).
+- Desk inventory reads, tag lookup, photo and metadata edits, reclassification, internal notes and verification history.
+- Catalogue search, match suggestions, reporter activity and inbox notifications.
+- Reporter claims, grouped desk review, pickup queues, handovers, receipts, corrections and reversals.
 - Desk-scoped authorization and exact-email account lookup for filing and pickup.
 - Email outbox and worker infrastructure for account verification, operator invitations and password reset messages.
 - Campus administration, desk dashboards, scoped record and participant search, audit history and CSV exports.
@@ -43,10 +45,8 @@ The desk workspace provides tag lookup, record and participant search, flags, pr
 The [MVP implementation plan](Backend/MVP-IMPLEMENTATION-PLAN.md) is the main roadmap. Remaining areas include:
 
 - Frontend found-item reporting and history integration.
-- Catalogue browsing and item details.
-- Claims and claim management.
-- Handovers and pickup receipts.
-- Matching and reporter notifications.
+- Frontend catalogue browsing, item detail, claim management, pickup and receipt workflows.
+- Frontend integration for matches and the reporter inbox.
 - Final integration and release testing.
 
 Notes on current scope:

@@ -30,6 +30,8 @@ export function createClaimsService({ db = defaultDb, now = () => new Date() } =
     const route = `/items/${itemId}/claims`;
     const result = await runSerializableCommand(db, async (tx) => {
       const cached = await replayCommand(tx, user.id, route, key, input); if (cached) return { cached };
+      await tx.$queryRaw`SELECT id FROM campus."FoundItem" WHERE id = ${itemId}::uuid FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM campus."User" WHERE id = ${user.id}::uuid FOR UPDATE`;
       const item = await tx.foundItem.findUnique({ where: { id: itemId }, select: { id: true, status: true, deskId: true, visibleUntil: true } });
       if (!item || item.status !== "HELD_AT_DESK" || !item.deskId || item.visibleUntil <= now()) fail(404, "NOT_FOUND", "This item is no longer available to claim.");
       const duplicate = await tx.claim.findFirst({ where: { reporterId: user.id, foundItemId: itemId, status: "ACTIVE" }, select: { id: true } });
@@ -38,6 +40,7 @@ export function createClaimsService({ db = defaultDb, now = () => new Date() } =
       const { maxActiveClaims } = await tx.campusSettings.findUnique({ where: { id: 1 } });
       if (count >= maxActiveClaims) fail(409, "ACTIVE_CLAIM_LIMIT", `A reporter may have at most ${maxActiveClaims} active claims.`);
       const row = await tx.claim.create({ data: { foundItemId: itemId, reporterId: user.id, proof: input.proof, status: "ACTIVE" }, select: baseSelect });
+      await tx.foundItem.update({ where: { id: itemId }, data: { version: { increment: 1 } } });
       await tx.auditEvent.create({ data: { actorId: user.id, actorRole: user.role, action: "CLAIM_SUBMITTED", subjectType: "Claim", subjectId: row.id, details: { foundItemId: itemId }, deskId: item.deskId } });
       const response = serializeClaim(row);
       await saveCommand(tx, user.id, route, key, input, response, 201); return { response };
@@ -71,9 +74,12 @@ export function createClaimsService({ db = defaultDb, now = () => new Date() } =
       const cached = await replayCommand(tx, user.id, route, key, input); if (cached) return { cached };
       const row = await tx.claim.findFirst({ where: { id, reporterId: user.id }, select: baseSelect });
       if (!row) fail(404, "NOT_FOUND", "Claim was not found.");
+      await tx.$queryRaw`SELECT id FROM campus."FoundItem" WHERE id = ${row.foundItemId}::uuid FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM campus."User" WHERE id = ${user.id}::uuid FOR UPDATE`;
       if (row.createdAt.getTime() !== input.expectedUpdatedAt.getTime()) fail(409, "STALE_CLAIM", "The claim has changed; reload and try again.");
       if (!CLAIM_TRANSITIONS.WITHDRAW.from.includes(row.status)) fail(409, "INVALID_STATUS_TRANSITION", "Only an active claim can be withdrawn.");
       const updated = await tx.claim.update({ where: { id }, data: { status: CLAIM_TRANSITIONS.WITHDRAW.to }, select: baseSelect });
+      await tx.foundItem.update({ where: { id: row.foundItemId }, data: { version: { increment: 1 } } });
       await tx.auditEvent.create({ data: { actorId: user.id, actorRole: user.role, action: "CLAIM_WITHDRAWN", subjectType: "Claim", subjectId: id, details: { foundItemId: row.foundItemId }, deskId: row.foundItem?.deskId ?? null } });
       const response = serializeClaim(updated); await saveCommand(tx, user.id, route, key, input, response); return { response };
     }); return result.cached ?? result.response;

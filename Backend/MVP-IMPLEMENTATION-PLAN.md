@@ -44,7 +44,8 @@ Build the found-item data path on top of uploads. Catalogue and desk screens can
 - [x] Edit desk item details and photos, record attributed internal notes, and queue versioned reclassification.
 - [x] Merge duplicate found reports with photo selection, claim closure and scoped history.
 - [x] Implement the classification worker. Keep uncertain or pending items available under General where otherwise eligible, store the prediction and model metadata, and guard against stale photo results overwriting desk corrections.
-- [ ] Implement authenticated catalogue search and item detail, safe labels and photos, visibility checks, and signed seen-item tokens. Wire report uploads, browse, found-item history, and desk intake and verification screens to the API.
+- [x] Implement authenticated catalogue search and item detail, safe labels and photos, visibility checks, and signed seen-item tokens.
+- [ ] Wire report uploads, browse, found-item history, and desk intake and verification screens to the API.
 
 Advance when a reporter can submit a find with photos and a desk operator can physically verify it, assign a tag, and see an accurate inventory record. Verify that the original find location stays intact and that catalogue views expose only approved fields.
 
@@ -52,9 +53,9 @@ Advance when a reporter can submit a find with photos and a desk operator can ph
 
 Build claims against visible, verified stock. Build handovers on the same item version and transaction rules used for desk verification.
 
-- [ ] Add reporter claim creation, own claim history and withdrawal. Enforce one active claim per reporter and item and the active-claim cap. Build scoped desk review and pickup queues with private proof and competing claims.
-- [ ] Implement handover preview and atomic pickup for a linked account or walk-in, including pickup with no prior claim. Record the operator’s ownership check, fulfill the collector’s claim, close competing claims, optionally close an eligible linked lost request, and return a receipt.
-- [ ] Implement handover history, masked receipts, wrong-collector correction, and reversal. Preserve original receipts and reconcile claim and lost-request states affected by the handover.
+- [x] Add reporter claim creation, own claim history and withdrawal. Enforce one active claim per reporter and item and the active-claim cap. Build scoped desk review and pickup queues with private proof and competing claims.
+- [x] Implement handover preview and atomic pickup for a linked account or walk-in, including pickup with no prior claim. Record the operator’s ownership check, fulfill the collector’s claim, close competing claims, optionally close an eligible linked lost request, and return a receipt.
+- [x] Implement handover history, masked receipts, wrong-collector correction, and reversal. Preserve original receipts and reconcile claim and lost-request states affected by the handover.
 - [ ] Wire reporter claim actions and desk review, pickup, receipt printing, and correction screens.
 
 Advance when a two-claimant pickup produces one current receipt and consistent claim states, a competing pickup gets a stale-state conflict, and a walk-in can collect without a claim.
@@ -88,4 +89,4 @@ PostgreSQL integration checks cover desk setup, operator invitation, access chan
 - [ ] Test worker timeouts, job recovery after an interrupted send, and rollback after a failed photo or area commit. Confirm held inventory remains available for authorized pickup after catalogue expiry.
 - [ ] Deploy the SPA and API behind one HTTPS origin. Configure PostgreSQL, private object storage, mail, classification, and workers. Verify provider delivery and queue monitoring in staging, restore a backup of the database and photos, and measure representative browse, queue, and search flows against the 200-concurrent-user and under-three-second page targets.
 
-The backend unit tests, lint, and lost-request integration suite have passed. Both migrations applied to a fresh PostgreSQL 16 database during integration verification.
+Local verification covers backend lint and unit tests, all three migrations on fresh PostgreSQL 16 databases, and database-backed integration suites. Staging delivery, restoration and load checks remain outstanding.

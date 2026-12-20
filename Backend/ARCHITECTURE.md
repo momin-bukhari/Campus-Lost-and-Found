@@ -30,8 +30,8 @@ Each checked item covers the scope named on that line. The HTTP contract below d
 - [x] **Desk inventory reads (`found-items`).** Scoped stock and in-place records, tag and reference lookup, photo access, notes and verification history.
 - [x] **Relisting.** Operators can renew expired held and in-place listings in scope, with a version check and an audited reason.
 - [x] **Duplicate merges.** Staff can consolidate scoped reports, retain selected photos and close duplicate claims.
-- [ ] **Claims (`claims`).** Create, list, withdraw and scoped desk review.
-- [ ] **Handovers (`handovers`).** Pickup preview and completion, receipts, history, corrections and reversals.
+- [x] **Claims (`claims`).** Create, list, withdraw and scoped desk review.
+- [x] **Handovers (`handovers`).** Pickup preview and completion, receipts, history, corrections and reversals.
 - [x] **Matching (`matching`).** Live suggestions, dismissals, and matching email and inbox delivery.
 - [x] **Classification.** The worker consumes the existing photo-revision queue and runs a pinned zero-shot CLIP model locally.
 - [x] **Notifications (`notifications`) and email.** Inbox API and workers for account email, match alerts, finder outcomes and lost-request deadlines. Claim status transitions create inbox notices when collection or missing-stock workflows record them.
@@ -161,7 +161,7 @@ The endpoints below require the DESK_OPERATOR or SUPER_ADMIN role and access to 
 | `POST D/items/{id}/merge` | Primary ID in path, `duplicateId`, `expectedVersion`, `duplicateExpectedVersion`, `reason`, and ordered `photoIds` from either report (one to five). Lock both scoped items in ID order. Preserve both identities and historical photos, mark duplicate WITHDRAWN and store link to primary. Close duplicate's active claims neutrally. Reject records with a current handover, incompatible custody, or an existing merge chain. |
 | `GET D/lost-requests`, `POST D/lost-requests`, `GET D/lost-requests/{id}`, `GET D/lost-requests/{id}/matches` | Query scoped losses or file using loss fields plus account/walk-in. Detail includes private proof, history, notes and independently scoped match candidates with reasons, held first. No email address is needed to view possible matches here. |
 | `POST D/lost-requests/{id}/notes`, `POST D/lost-requests/{id}/close` | Append attributed internal note. Close OPEN on behalf with FOUND or NOT_NEEDED. Preserve reporter's original description. |
-| `GET D/claims`, `GET D/schedule` | Claims grouped by item, contested first then oldest active claim, optional itemId and includeClosed. Include private proof/time, minimal claimant and scoped same-category losses. Schedule lists held items with active claims. Set `includeUnclaimed=true` to include all held items. |
+| `GET D/claims`, `GET D/schedule` | Use `groupBy=item`, `itemId`, or `includeClosed` for grouped claim review. The original flat paginated claim list remains available. Groups sort contested first, then oldest active claim. Include private proof/time, minimal claimant and scoped same-category losses. Schedule lists held items with active claims. Set `includeUnclaimed=true` to include all held items. |
 | `POST D/handover-preview` | itemId + collector identity (account or manual) → current version, collector's active claim, other active claim count and comparison details, finder/flag/restriction notices, compatible scoped open losses. Performs no reservation. |
 | `POST D/handovers` | itemId, expectedVersion, collector, optional note and optional closeLostRequestId. Recalculate preview under lock, commit pickup atomically and return receipt, notice snapshot and versions. See handover rules. |
 | `GET D/handovers`, `GET D/handovers/{id}` | Completed history including reversals, masked recipient ID, note, operator, timestamp, claim notice snapshot and printable receipt fields. Filter date/operator/recipient/category. |

@@ -91,11 +91,14 @@ export function createClaimsMemoryDb(seed = {}, now = () => new Date()) {
       update: async ({ where, data, ...args } = {}) => {
         const row = tables[model].find((entry) => matches(entry, where, tables));
         if (!row) throw new Error(`Missing ${model} row`);
-        Object.assign(row, data);
+        for (const [field, value] of Object.entries(data)) {
+          row[field] = value?.increment === undefined ? value : (row[field] ?? 1) + value.increment;
+        }
         return project(row, args, model, tables);
       },
     };
   }
+  db.$queryRaw = async () => []; // Memory commands run serially without PostgreSQL row locks.
   db.$transaction = async (callback) => callback(db);
   db.rows = tables;
   return db;

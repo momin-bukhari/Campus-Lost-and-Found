@@ -14,3 +14,12 @@ export const listClaimsSchema = z.object({
   foundItemId: uuid.optional(), reporterId: uuid.optional(), q: z.string().trim().max(120).optional(),
   sort: z.enum(["createdAt", "status"]).default("createdAt"), direction: z.enum(["asc", "desc"]).default("desc"),
 }).strict();
+
+const flag = z.enum(["true", "false"]).transform((value) => value === "true");
+const queuePage = z.object({
+  page: z.coerce.number().int().min(1).max(21_474_836).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+  itemId: uuid.optional(),
+}).strict();
+export const groupedClaimQuery = queuePage.extend({ groupBy: z.literal("item").optional(), includeClosed: flag.optional() });
+export const pickupQuery = queuePage.extend({ includeUnclaimed: flag.optional() });
