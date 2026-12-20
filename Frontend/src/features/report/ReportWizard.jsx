@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import PhotoUpload from '../../shared/photos/PhotoUpload.jsx'
+import { usePhotoUploads } from '../../shared/photos/usePhotoUploads.js'
 import Icon from '../../shared/ui/Icon.jsx'
 import { useSession } from '../../shared/session/session.js'
 import { steps } from './steps.js'
@@ -8,6 +10,9 @@ import ReportReview from './ReportReview.jsx'
 
 export default function ReportWizard() {
   const { api } = useSession()
+  const uploads = usePhotoUploads('lost', 3)
+  const photosPending = uploads.photos.some((photo) => !photo.staged && !photo.error)
+  const photosFailed = uploads.photos.some((photo) => photo.error)
   const [reference, setReference] = useState(null)
   const [referenceError, setReferenceError] = useState('')
   const [referenceAttempt, setReferenceAttempt] = useState(0)
@@ -64,13 +69,14 @@ export default function ReportWizard() {
       changeStep(step + 1)
       return
     }
-    if (!categoryName || !areaName || submission.current?.pending) return
+    if (!categoryName || !areaName || photosPending || photosFailed || submission.current?.pending) return
 
     const input = {
       categoryId: draft.categoryId,
       areas: [{ [areaType]: areaId }],
       description: draft.description.trim() || undefined,
       proofDetail: draft.proofDetail.trim() || undefined,
+      photos: uploads.photos.length ? uploads.photos.map(({ staged }) => ({ handle: staged.handle })) : undefined,
       approximateLoss: draft.approximateLoss ? new Date(draft.approximateLoss).toISOString() : undefined,
     }
     const signature = JSON.stringify(input)
@@ -88,7 +94,12 @@ export default function ReportWizard() {
       focusHeading.current = true
       setReceipt(data.referenceNumber)
     } catch (error) {
-      setSubmitError(error.message)
+      if (error.code === 'INVALID_UPLOAD') {
+        uploads.markUnavailable()
+        setSubmitError('A photo upload is unavailable. Edit item details to upload your photos again or remove them.')
+      } else {
+        setSubmitError(error.message)
+      }
     } finally {
       submission.current.pending = false
       setSubmitting(false)
@@ -143,9 +154,15 @@ export default function ReportWizard() {
               <p className="form-notice">A category and an area must be available before you can submit a report.</p>
             )}
             {step === 0 && <ReportType />}
-            {step === 1 && <ItemDetails draft={draft} onFieldChange={updateField} categories={categories} />}
+            {step === 1 && <>
+              <ItemDetails draft={draft} onFieldChange={updateField} categories={categories} />
+              <PhotoUpload uploads={uploads} label="Photos (optional)" />
+            </>}
             {step === 2 && <WhenAndWhere draft={draft} onFieldChange={updateField} schools={schools} locations={locations} />}
-            {isReview && <ReportReview draft={draft} categoryName={categoryName} areaName={areaName} onStepChange={changeStep} busy={submitting} />}
+            {isReview && <ReportReview draft={draft} categoryName={categoryName} areaName={areaName} onStepChange={changeStep} busy={submitting} photos={uploads.photos} />}
+            {isReview && !submitError && photosFailed && (
+              <p className="form-notice" role="alert">Edit item details to retry or remove photos that could not be uploaded.</p>
+            )}
             {submitError && <p className="form-notice" role="alert">{submitError}</p>}
             <div className="report-actions">
               {step > 0 && (
@@ -154,7 +171,7 @@ export default function ReportWizard() {
                 </button>
               )}
               {isReview ? (
-                <button type="submit" className="btn" disabled={submitting || !categoryName || !areaName}>
+                <button type="submit" className="btn" disabled={submitting || !categoryName || !areaName || photosPending || photosFailed}>
                   {submitting ? 'Submitting…' : 'Submit report'}
                 </button>
               ) : (
