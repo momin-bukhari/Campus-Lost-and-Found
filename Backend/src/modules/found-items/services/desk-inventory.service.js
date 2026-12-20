@@ -63,7 +63,7 @@ export function inventoryItemAtDesk(user, deskId, id) {
       where: {
         subjectType: "FOUND_ITEM",
         subjectId: id,
-        action: { in: ["found_item.direct_receipt", "found_item.dropoff_confirmed", "found_item.dropoff_not_found", "found_item.marked_missing", "found_item.found_again"] },
+        action: { in: ["found_item.direct_receipt", "found_item.moved_to_desk", "found_item.dropoff_confirmed", "found_item.dropoff_not_found", "found_item.marked_missing", "found_item.found_again"] },
       },
       select: {
         id: true, action: true, createdAt: true, deskId: true, details: true, actor: { select: { id: true, name: true } },

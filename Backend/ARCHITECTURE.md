@@ -25,10 +25,10 @@ Each checked item covers the scope named on that line. The HTTP contract below d
 - [x] **Public summary and reporter views.** Public return counts, reporter dashboard and combined activity endpoint.
 - [x] **Reporter found-item intake (`found-items`).** In-place reports and pending drop-offs, private photos, queued classification, owner list and history, pre-verification edit and withdrawal.
 - [x] **Desk pending drop-offs (`found-items`).** Scoped pending queue, single-item and bulk verification, physical tags, internal notes, and persisted finder outcomes.
-- [x] **Desk intake (`found-items`).** Direct physical receipt and on-behalf filing with linked accounts, walk-ins, or an unknown finder at receipt.
+- [x] **Desk intake (`found-items`).** Move-to-desk for existing in-place or gone finds, direct physical receipt and on-behalf filing with linked accounts, walk-ins, or an unknown finder at receipt.
 - [x] **Sightings.** Verified reporters can record a sighting on a visible in-place listing. Operators can confirm disappearance or presence at served locations.
 - [x] **Desk inventory reads (`found-items`).** Scoped stock and in-place records, tag and reference lookup, photo access, notes and verification history.
-- [ ] **Remaining desk operations (`found-items`).** Move in-place finds to a desk, relist expired items, and merge duplicates.
+- [ ] **Remaining desk operations (`found-items`).** Relist expired items and merge duplicates.
 - [ ] **Claims (`claims`).** Create, list, withdraw and scoped desk review.
 - [ ] **Handovers (`handovers`).** Pickup preview and completion, receipts, history, corrections and reversals.
 - [x] **Matching (`matching`).** Live suggestions, dismissals, and matching email and inbox delivery.
@@ -155,7 +155,7 @@ The endpoints below require the DESK_OPERATOR or SUPER_ADMIN role and access to 
 | `POST D/items/{id}/verify` | Accept a pending item, outcome PRESENT or NOT_FOUND, expectedVersion and an optional reason/note. Present may include shelf, category correction, description and photos in the same command. Return new status, version, timestamps and tag on present. |
 | `POST D/bulk-verify` | Body accepts `outcome`, optional `reason`, and `items` with 1–100 distinct {itemId,expectedVersion} entries. Same permission/transition/notifications as single verify. Separate transaction/result per row. Persist per-row idempotency under the batch key to resume after interruption. Return successes, conflicts and neutral unavailable rows. |
 | `POST D/items/{id}/custody`, `POST D/items/{id}/relist` | Custody accepts MARK_MISSING or FOUND_AGAIN and a required note. Relist an expired held/in-place listing for a fresh visibility period. Check physical status and log the reason. |
-| `POST D/items/{id}/sightings`, `POST D/items/{id}/move-to-desk` | Staff sighting is authoritative for a served in-place site. Move an existing in-place find to D after physical receipt. Lock it, set custody on the same UUID, verify, assign tag, preserve finder, original site and report history. |
+| `POST D/items/{id}/sightings`, `POST D/items/{id}/move-to-desk` | Staff sighting is authoritative for a served in-place site. Move an existing in-place or gone find to D after physical receipt with `expectedVersion` and optional `shelf`. Lock it, set custody on the same UUID, verify, assign tag, preserve finder, original site and report history. |
 | `POST D/items/{id}/merge` | Primary ID in path, duplicateId, both versions, reason and selected photo slots (max five active on primary). Lock both scoped items in ID order. Preserve both identities and historical photos, mark duplicate WITHDRAWN and store link to primary. Close duplicate's active claims neutrally. Reject records with a current handover, incompatible custody, or an existing merge chain. |
 | `GET D/lost-requests`, `POST D/lost-requests`, `GET D/lost-requests/{id}`, `GET D/lost-requests/{id}/matches` | Query scoped losses or file using loss fields plus account/walk-in. Detail includes private proof, history, notes and independently scoped match candidates with reasons, held first. No email address is needed to view possible matches here. |
 | `POST D/lost-requests/{id}/notes`, `POST D/lost-requests/{id}/close` | Append attributed internal note. Close OPEN on behalf with FOUND or NOT_NEEDED. Preserve reporter's original description. |

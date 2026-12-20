@@ -44,6 +44,11 @@ const verificationFields = {
   note: readableText(1000).optional(),
   reason: readableText(500).optional(),
 };
+export const moveToDeskInput = z.object({
+  expectedVersion: verificationFields.expectedVersion,
+  shelf: readableText(120).optional(),
+}).strict();
+
 export const bulkVerification = z.object({
   outcome: z.enum(["PRESENT", "NOT_FOUND"]),
   reason: verificationFields.reason,

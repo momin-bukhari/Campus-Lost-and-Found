@@ -323,6 +323,56 @@ describe("matching, delivery and reporter activity with PostgreSQL", () => {
     assert.equal((await request(`/items/${expired.id}/sightings`, reporterToken, gone)).status, 404);
   });
 
+  it("receives an expired gone item on its original report and replays physical receipt once", async () => {
+    const filedAt = new Date(Date.now() - 31 * day);
+    const item = await reportItem({
+      status: "GONE", deskId: null, foundAt: filedAt, createdAt: filedAt, visibleUntil: new Date(Date.now() - day),
+    });
+    const ownerPath = `/me/found-items/${item.id}`;
+    const before = (await request(ownerPath, restrictedToken)).body.data;
+    const action = `/items/${item.id}/move-to-desk`;
+    const path = `/desks/${fixtures.sharedDesk.id}${action}`;
+    const input = { expectedVersion: item.version, shelf: "Counter B" };
+    assert.equal((await request(`/desks/${fixtures.otherDesk.id}${action}`, otherDeskToken, input)).status, 404);
+    assert.equal((await request(path, reporterToken, input)).status, 403);
+    assert.equal((await request(path, deskToken, { expectedVersion: item.version + 1 })).status, 409);
+    const key = randomUUID();
+    const result = await request(path, deskToken, input, "POST", key);
+    assert.equal(result.status, 200, JSON.stringify(result.body));
+    assert.deepEqual(await request(path, deskToken, input, "POST", key), result);
+    const received = result.body.data;
+    assert.equal(received.status, "HELD_AT_DESK");
+    assert.ok(received.physicalTag);
+    assert.equal(received.shelf, input.shelf);
+    assert.equal(received.desk.id, fixtures.sharedDesk.id);
+    assert.equal(received.finder.id, item.finderId);
+    assert.equal(received.version, item.version + 1);
+    const settings = await db.campusSettings.findUniqueOrThrow({ where: { id: 1 } });
+    assert.equal(Date.parse(received.visibleUntil) - Date.parse(received.verifiedAt), settings.visibilityDays * day);
+    const after = (await request(ownerPath, restrictedToken)).body.data;
+    for (const field of ["id", "referenceNumber", "foundLocation", "foundAt", "photos", "disposition"]) {
+      assert.deepEqual(after[field], before[field]);
+    }
+    assert.deepEqual(after.history.map(({ action }) => action), ["found_item.moved_to_desk"]);
+    assert.equal((await request(`/items/${item.id}`, reporterToken)).body.data.desk.id, fixtures.sharedDesk.id);
+    assert.equal((await request(path, deskToken, { expectedVersion: received.version })).status, 409);
+  });
+
+  it("allows a filing desk or a serving desk to receive an in-place item exactly once", async () => {
+    const item = await reportItem({
+      status: "IN_PLACE", deskId: null, filedAtDeskId: fixtures.otherDesk.id, filedById: fixtures.otherOperator.id,
+    });
+    const base = (desk) => `/desks/${desk.id}/items/${item.id}`;
+    const sites = [[fixtures.otherDesk, otherDeskToken], [fixtures.sharedDesk, deskToken]];
+    const results = await Promise.all(sites.map(([desk, token]) => request(base(desk) + "/move-to-desk", token, {
+      expectedVersion: item.version,
+    })));
+    assert.deepEqual(results.map(({ status }) => status).sort(), [200, 404]);
+    const losing = sites[results.findIndex(({ status }) => status === 404)];
+    assert.equal((await request(base(losing[0]), losing[1])).status, 404);
+    assert.equal(await db.auditEvent.count({ where: { subjectId: item.id, action: "found_item.moved_to_desk" } }), 1);
+  });
+
   async function heldItemWithClaim() {
     const item = await reportItem({ status: "HELD_AT_DESK", verifiedAt: new Date() });
     const claim = await db.claim.create({ data: {
