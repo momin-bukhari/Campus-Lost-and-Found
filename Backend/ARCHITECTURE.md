@@ -26,8 +26,9 @@ Each checked item covers the scope named on that line. The HTTP contract below d
 - [x] **Reporter found-item intake (`found-items`).** In-place reports and pending drop-offs, private photos, queued classification, owner list and history, pre-verification edit and withdrawal.
 - [x] **Desk pending drop-offs (`found-items`).** Scoped pending queue, single-item and bulk verification, physical tags, internal notes, and persisted finder outcomes.
 - [x] **Desk intake (`found-items`).** Direct physical receipt and on-behalf filing with linked accounts, walk-ins, or an unknown finder at receipt.
+- [x] **Sightings.** Verified reporters can record a sighting on a visible in-place listing. Operators can confirm disappearance or presence at served locations.
 - [x] **Desk inventory reads (`found-items`).** Scoped stock and in-place records, tag and reference lookup, photo access, notes and verification history.
-- [ ] **Catalogue and remaining desk operations (`found-items`).** Browse and search, sightings and remaining stock changes.
+- [ ] **Remaining desk operations (`found-items`).** Move in-place finds to a desk, relist expired items, and merge duplicates.
 - [ ] **Claims (`claims`).** Create, list, withdraw and scoped desk review.
 - [ ] **Handovers (`handovers`).** Pickup preview and completion, receipts, history, corrections and reversals.
 - [x] **Matching (`matching`).** Live suggestions, dismissals, and matching email and inbox delivery.
@@ -115,7 +116,7 @@ Paths in the tables are relative to `/api/v1`. `D` means `/desks/{deskId}`. Path
 | `GET /lost-requests/{id}/matches`, `POST /lost-requests/{id}/dismiss-match` | Own request. Read returns current eligible, undismissed cards with category/location/time reasons and General link. Dismiss accepts itemId for an eligible suggestion, keyed by request and item, and removes it from that list. |
 | `POST /found-items`, `GET /me/found-items`, `GET /me/found-items/{id}` | Create with find fields below → reference, disposition, classification status and next step. List/detail by finderId with history, typed status and allowed actions, including withdrawn/collected/expired listings. |
 | `PATCH /me/found-items/{id}`, `POST /me/found-items/{id}/withdraw` | Owner can edit description or withdraw while IN_PLACE or PENDING_DESK, before verification. Withdraw preserves history. |
-| `POST /items/{id}/sightings` | Visible in-place item, `STILL_THERE\|GONE`. Limit one per person/item/hour. See sighting rules below. |
+| `POST /items/{id}/sightings` | Submit `expectedVersion` and a `result` of `STILL_THERE` or `GONE` for a visible in-place item. Limit one per person/item/hour. See sighting rules below. |
 | `POST /items/{id}/claims`, `GET /me/claims`, `POST /claims/{id}/withdraw` | Create with trimmed private proof (10–300 chars), return own active claim. List own statuses and safe item summaries after listing ends. Withdraw only one's ACTIVE claim. |
 | `GET /me/activity` | Chronological union of own lost reports, finds and claims. All activity and own lists accept formatted reference, date range, status where applicable, and cursor. |
 | `GET /notifications`, `POST /notifications/{id}/read`, `POST /notifications/read-all` | Own inbox only, newest first, unread count and internal destination. Read markers set readAt idempotently. Walk-ins without accounts receive no inbox. |

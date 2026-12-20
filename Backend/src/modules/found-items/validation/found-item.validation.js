@@ -5,6 +5,11 @@ const uuid = z.string().uuid();
 const dateTime = z.string().datetime({ offset: true }).transform((value) => new Date(value));
 const description = z.string().trim().max(500).nullable();
 const version = z.number().int().positive().max(2_147_483_647);
+export const sightingInput = z.object({
+  result: z.enum(["STILL_THERE", "GONE"]),
+  expectedVersion: version,
+}).strict();
+
 export const foundIntakeFields = {
   foundLocationId: uuid,
   foundAt: dateTime.optional(),

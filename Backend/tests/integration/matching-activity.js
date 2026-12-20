@@ -280,6 +280,49 @@ describe("matching, delivery and reporter activity with PostgreSQL", () => {
     assert.equal(await db.inboxEntry.count({ where: { sourceKey: `found-item.dropoff:${stale.id}:3`, type: "DROPOFF_NOT_FOUND" } }), 1);
   });
 
+  it("records dated warnings, corroborates independent reports, and limits staff confirmations to served sites", async () => {
+    const item = await reportItem({ status: "IN_PLACE", deskId: null });
+    const path = `/items/${item.id}`;
+    const sight = path + "/sightings";
+    const deskSight = `/desks/${fixtures.sharedDesk.id}${sight}`;
+    const gone = { result: "GONE", expectedVersion: item.version };
+    const key = randomUUID();
+    assert.equal((await request(sight, restrictedToken, gone)).status, 403);
+    assert.equal((await request(`/desks/${fixtures.otherDesk.id}${sight}`, otherDeskToken, gone)).status, 404);
+    const first = await request(sight, reporterToken, gone, "POST", key);
+    assert.equal(first.status, 201, JSON.stringify(first.body));
+    assert.deepEqual(await request(sight, reporterToken, gone, "POST", key), first);
+    const detail = (await request(path, reporterToken)).body.data;
+    assert.deepEqual(detail.latestSighting, { result: "GONE", createdAt: first.body.data.createdAt });
+    assert.equal(detail.status, "IN_PLACE");
+    assert.equal((await request(sight, reporterToken, { ...gone, expectedVersion: detail.version })).status, 429);
+
+    await db.user.update({ where: { id: fixtures.unverified.id }, data: { emailVerifiedAt: new Date() } });
+    const login = await request("/auth/login", null, { email: fixtures.unverified.email, password: fixtures.password });
+    const secondToken = login.body.data.accessToken;
+    assert.equal((await request(sight, secondToken, gone)).status, 409);
+    const secondKey = randomUUID();
+    const confirm = { ...gone, expectedVersion: detail.version };
+    const second = await request(sight, secondToken, confirm, "POST", secondKey);
+    assert.equal(second.body.data.status, "GONE");
+    assert.deepEqual(await request(sight, secondToken, confirm, "POST", secondKey), second);
+    assert.equal((await request(path, reporterToken)).status, 404);
+
+    const restore = { result: "STILL_THERE", expectedVersion: second.body.data.version };
+    assert.equal((await request(sight, reporterToken, restore)).status, 404);
+    const restored = await request(deskSight, deskToken, restore);
+    assert.equal(restored.body.data.status, "IN_PLACE");
+    const hidden = await request(deskSight, deskToken, { ...gone, expectedVersion: restored.body.data.version });
+    assert.equal(hidden.body.data.status, "GONE");
+    assert.equal(await db.sighting.count({ where: { foundItemId: item.id } }), 4);
+    assert.equal(await db.auditEvent.count({ where: { subjectId: item.id, action: "found_item.sighting" } }), 4);
+    const filedAt = new Date(Date.now() - 31 * day);
+    const expired = await reportItem({
+      status: "IN_PLACE", deskId: null, foundAt: filedAt, createdAt: filedAt, visibleUntil: new Date(Date.now() - day),
+    });
+    assert.equal((await request(`/items/${expired.id}/sightings`, reporterToken, gone)).status, 404);
+  });
+
   async function heldItemWithClaim() {
     const item = await reportItem({ status: "HELD_AT_DESK", verifiedAt: new Date() });
     const claim = await db.claim.create({ data: {

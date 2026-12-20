@@ -14,6 +14,9 @@ export function visibleItemWhere(now) {
 
 export const catalogueSelect = {
   ...foundItemInclude,
+  version: true,
+  sightings: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 1,
+    select: { result: true, createdAt: true } },
   id: true,
   referenceNumber: true,
   categoryId: true,
@@ -33,6 +36,8 @@ export function catalogueCard(item) {
     foundAt: item.foundAt,
     desk: item.desk,
     status: item.status,
+    version: item.version,
+    latestSighting: item.sightings[0] ?? null,
     awaitingConfirmation: item.status === "PENDING_DESK",
     photos: item.photos.map(({ id, slot }) => ({
       id, slot,
@@ -75,15 +80,12 @@ export async function getCatalogueItem(db, userId, id, now) {
       ...catalogueSelect,
       claims: { where: { reporterId: userId }, orderBy: [{ status: "asc" }, { createdAt: "desc" }, { id: "desc" }],
         take: 1, select: { id: true, status: true } },
-      sightings: { orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 1,
-        select: { result: true, createdAt: true } },
     },
   });
   if (!item) throw new AppError(404, "NOT_FOUND", "The item is unavailable.");
   return {
     ...catalogueCard(item),
     claim: item.claims[0] ?? null,
-    latestSighting: item.sightings[0] ?? null,
     seenItemToken: issueSeenItemToken(userId, id, now),
   };
 }

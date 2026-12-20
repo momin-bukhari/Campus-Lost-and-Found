@@ -6,6 +6,8 @@ import { bulkVerifyAtDesk, changeCustody, createAtDesk, verifyAtDesk } from "../
 import { pendingAtDesk } from "../services/pending-items.service.js";
 import { bulkVerification, custodyChange, deskFoundItemParams, deskIntake, deskParams, inventoryQuery, pendingQuery, verifyDropoff } from "../validation/desk-found-item.validation.js";
 import { inventoryAtDesk, inventoryItemAtDesk } from "../services/desk-inventory.service.js";
+import { recordSighting } from "../services/sightings.service.js";
+import { sightingInput } from "../validation/found-item.validation.js";
 
 const router = Router();
 const staff = [authenticate, requireRole("DESK_OPERATOR", "SUPER_ADMIN")];
@@ -47,6 +49,11 @@ router.post("/desks/:deskId/items/:id/verify",
 
 router.post("/desks/:deskId/items", ...staffWrite, validate(deskParams, "params"), validate(deskIntake), async (req, res) => {
   const data = await createAtDesk(req.user, req.params.deskId, req.body, req.get("idempotency-key"));
+  res.set("Cache-Control", "no-store").status(201).json({ data });
+});
+
+router.post("/desks/:deskId/items/:id/sightings", ...staffWrite, validate(deskFoundItemParams, "params"), validate(sightingInput), async (req, res) => {
+  const data = await recordSighting(req.user, req.params.id, req.body, req.get("idempotency-key"), req.params.deskId);
   res.set("Cache-Control", "no-store").status(201).json({ data });
 });
 

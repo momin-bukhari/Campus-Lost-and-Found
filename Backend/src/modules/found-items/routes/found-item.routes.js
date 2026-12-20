@@ -3,7 +3,8 @@ import { authenticate, requireActive, requireRole } from "../../../middleware/au
 import { requireIdempotencyKey } from "../../../middleware/idempotency.js";
 import { validate } from "../../../middleware/validate.js";
 import { foundItemService } from "../services/found-item.service.js";
-import { createFoundItem, editFoundItem, foundItemParams, listFoundItems, withdrawFoundItem } from "../validation/found-item.validation.js";
+import { createFoundItem, editFoundItem, foundItemParams, listFoundItems, sightingInput, withdrawFoundItem } from "../validation/found-item.validation.js";
+import { recordSighting } from "../services/sightings.service.js";
 
 const router = Router();
 const reporter = [authenticate, requireRole("REPORTER")];
@@ -30,6 +31,11 @@ router.patch("/me/found-items/:id", ...write, validate(foundItemParams, "params"
 router.post("/me/found-items/:id/withdraw", ...write, validate(foundItemParams, "params"), validate(withdrawFoundItem), async (req, res) => {
   const data = await foundItemService.change(req.user, req.params.id, req.body, req.get("idempotency-key"), "WITHDRAW");
   res.json({ data });
+});
+
+router.post("/items/:id/sightings", ...write, validate(foundItemParams, "params"), validate(sightingInput), async (req, res) => {
+  const data = await recordSighting(req.user, req.params.id, req.body, req.get("idempotency-key"));
+  res.set("Cache-Control", "no-store").status(201).json({ data });
 });
 
 export default router;

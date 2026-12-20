@@ -37,9 +37,10 @@ Build the found-item data path on top of uploads. Catalogue and desk screens can
 - [x] Implement desk inventory list and detail with scoped counts, tag lookup, photos, notes, and verification history.
 - [x] Implement desk missing and recovery checks, including claim closure, inbox notices, and audited custody changes.
 - [x] Implement bulk desk verification with independent, replayable results for each item.
-- [ ] Implement sightings, move-to-desk, relisting, and duplicate merges.
+- [x] Implement reporter and scoped staff sightings, hourly reporter limits, and corroborated disappearance and restoration.
+- [ ] Implement move-to-desk, relisting, and duplicate merges.
 - [x] Implement the classification worker. Keep uncertain or pending items available under General where otherwise eligible, store the prediction and model metadata, and guard against stale photo results overwriting desk corrections.
-- [ ] Implement authenticated catalogue search and item detail, safe labels and photos, visibility checks, reporter sightings, and signed seen-item tokens. Wire report uploads, browse, found-item history, and desk intake and verification screens to the API.
+- [ ] Implement authenticated catalogue search and item detail, safe labels and photos, visibility checks, and signed seen-item tokens. Wire report uploads, browse, found-item history, and desk intake and verification screens to the API.
 
 Advance when a reporter can submit a find with photos and a desk operator can physically verify it, assign a tag, and see an accurate inventory record. Verify that the original find location stays intact and that catalogue views expose only approved fields.
 
