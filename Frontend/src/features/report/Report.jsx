@@ -1,27 +1,29 @@
 import Icon from '../../shared/ui/Icon.jsx'
 import { useSession } from '../../shared/session/session.js'
 import ReportWizard from './ReportWizard.jsx'
+import { reportTitle, reportType } from './reportSubmission.js'
 import './Report.css'
 
-export default function Report() {
+export default function Report({ search }) {
   const { user, restoring } = useSession()
+  const type = reportType(search)
 
   if (user?.role === 'REPORTER' && user.status === 'ACTIVE') {
-    return <ReportWizard key={user.id} />
+    return <ReportWizard key={user.id} type={type} />
   }
 
   return (
     <header className="page-title report-confirmation">
       <span className="eyebrow">Create a report</span>
-      <h1>Report a lost item</h1>
+      <h1>{reportTitle(type)}</h1>
       {restoring ? (
         <p role="status">Checking your session…</p>
       ) : user ? (
-        <p>An active reporter account is required to submit lost reports.</p>
+        <p>An active reporter account is required to submit reports.</p>
       ) : (
         <>
-          <p>Sign in with your Foundry account to submit a lost report.</p>
-          <a className="btn yellow" href="/sign-in?next=%2Freport%3Ftype%3Dlost">Sign in <Icon name="arrow" size={16} /></a>
+          <p>Sign in with your Foundry account to submit a report.</p>
+          <a className="btn yellow" href={'/sign-in?next=' + encodeURIComponent('/report?type=' + type)}>Sign in <Icon name="arrow" size={16} /></a>
         </>
       )}
     </header>

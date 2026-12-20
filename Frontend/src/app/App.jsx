@@ -3,6 +3,7 @@ import Activity from '../features/activity/Activity.jsx'
 import AccountEmail from '../features/auth/AccountEmail.jsx'
 import Home from '../features/home/Home.jsx'
 import Report from '../features/report/Report.jsx'
+import { reportTitle, reportType } from '../features/report/reportSubmission.js'
 import SignIn from '../features/auth/SignIn.jsx'
 import StaffUnlock from '../features/auth/StaffUnlock.jsx'
 import { useSession } from '../shared/session/session.js'
@@ -15,7 +16,7 @@ const StaffWorkspace = lazy(() => import('../features/staff/StaffWorkspace.jsx')
 
 const pages = {
   '/home': { title: 'Home', component: Home },
-  '/report': { title: 'Report a lost item', component: Report },
+  '/report': { component: Report },
   '/activity': { title: 'My activity', component: Activity },
   '/sign-in': { title: 'Sign in', component: SignIn },
   '/sign-up': { title: 'Create an account', component: AccountEmail },
@@ -51,7 +52,8 @@ function App() {
   const workspacePath = staffPath(path) ? path : user?.role === 'SUPER_ADMIN' ? '/setup' : '/desk'
   const page = pages[path]
   const Page = page?.component
-  const title = locked ? 'Unlock staff session' : (workspace ? 'Staff workspace' : page?.title ?? 'Page unavailable')
+  const pageTitle = Page === Report ? reportTitle(reportType(url.search)) : page?.title
+  const title = locked ? 'Unlock staff session' : (workspace ? 'Staff workspace' : pageTitle ?? 'Page unavailable')
   const previousSection = useRef(path + url.hash)
 
   useEffect(() => {

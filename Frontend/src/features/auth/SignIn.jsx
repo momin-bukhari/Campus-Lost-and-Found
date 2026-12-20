@@ -8,7 +8,7 @@ import './SignIn.css'
 export default function SignIn({ search }) {
   const { user, restoring, signIn } = useSession()
   const next = new URLSearchParams(search).get('next')
-  const destination = ['/activity', '/report?type=lost'].includes(next) ? next : '/home'
+  const destination = ['/activity', '/report?type=lost', '/report?type=found'].includes(next) ? next : '/home'
   const [submitting, setSubmitting] = useState(false)
   const [role, setRole] = useState('student')
   const [feedback, setFeedback] = useState('')

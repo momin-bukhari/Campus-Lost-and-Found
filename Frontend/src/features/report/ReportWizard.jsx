@@ -1,38 +1,66 @@
 import { useEffect, useRef, useState } from 'react'
+import { navigate } from '../../app/navigation.js'
+import FoundReportFields from './FoundReportFields.jsx'
+import ReportReceipt from './ReportReceipt.jsx'
+import { dispositions, foundItemInput, handInMethods, reportTitle, validFoundTime } from './reportSubmission.js'
 import PhotoUpload from '../../shared/photos/PhotoUpload.jsx'
 import { usePhotoUploads } from '../../shared/photos/usePhotoUploads.js'
 import Icon from '../../shared/ui/Icon.jsx'
 import { useSession } from '../../shared/session/session.js'
 import { steps } from './steps.js'
 import ReportSteps from './ReportSteps.jsx'
-import { ItemDetails, ReportType, WhenAndWhere } from './ReportFields.jsx'
+import { ItemDescription, ItemDetails, ReportType, WhenAndWhere } from './ReportFields.jsx'
 import ReportReview from './ReportReview.jsx'
 
-export default function ReportWizard() {
+const initialDrafts = {
+  lost: { categoryId: '', area: '', description: '', proofDetail: '', approximateLoss: '' },
+  found: { description: '', foundLocationId: '', foundAt: '', locationNote: '', disposition: '', deskId: '', handInMethod: '' },
+}
+const firstStep = { step: 0, furthest: 0 }
+
+export default function ReportWizard({ type }) {
   const { api } = useSession()
-  const uploads = usePhotoUploads('lost', 3)
+  const lostUploads = usePhotoUploads('lost', 3)
+  const foundUploads = usePhotoUploads('found', 5)
+  const found = type === 'found'
+  const uploads = found ? foundUploads : lostUploads
   const photosPending = uploads.photos.some((photo) => !photo.staged && !photo.error)
   const photosFailed = uploads.photos.some((photo) => photo.error)
+  const photoRequired = found && !uploads.photos.length
   const [reference, setReference] = useState(null)
   const [referenceError, setReferenceError] = useState('')
   const [referenceAttempt, setReferenceAttempt] = useState(0)
-  const [submitError, setSubmitError] = useState('')
+  const [submitErrors, setSubmitErrors] = useState({})
   const [submitting, setSubmitting] = useState(false)
-  const [receipt, setReceipt] = useState(null)
-  const submission = useRef(null)
-  const [step, setStep] = useState(0)
-  const [furthestStep, setFurthestStep] = useState(0)
-  const [draft, setDraft] = useState({ categoryId: '', area: '', description: '', proofDetail: '', approximateLoss: '' })
+  const [receipts, setReceipts] = useState({})
+  const submission = useRef({})
+  const [progress, setProgress] = useState({})
+  const [drafts, setDrafts] = useState(initialDrafts)
+  const draft = drafts[type]
+  const receipt = receipts[type]
+  const submitError = submitErrors[type]
+  const { step, furthest } = progress[type] ?? firstStep
   const heading = useRef(null)
   const form = useRef(null)
   const focusHeading = useRef(false)
   const isReview = step === steps.length - 1
-  const { categories = [], schools = [], locations = [] } = reference ?? {}
-  const noOptions = (step === 1 && !categories.length)
-    || (step === 2 && !schools.length && !locations.length)
-  const [areaType, areaId] = draft.area.split(':')
+  const { categories = [], schools = [], locations = [], desks = [] } = reference ?? {}
+  const missingOptions = found ? !locations.length : !categories.length || (!schools.length && !locations.length)
+  const noOptions = found ? step === 2 && !locations.length
+    : (step === 1 && !categories.length) || (step === 2 && !schools.length && !locations.length)
+  const [areaType, areaId] = (draft.area ?? '').split(':')
   const categoryName = categories.find(({ id }) => id === draft.categoryId)?.name
   const areaName = (areaType === 'schoolId' ? schools : locations).find(({ id }) => id === areaId)?.name
+  const foundLocationName = locations.find(({ id }) => id === draft.foundLocationId)?.name
+  const deskName = desks.find(({ id }) => id === draft.deskId)?.name
+  const ready = found
+    ? foundLocationName && validFoundTime(draft.foundAt) && Object.hasOwn(dispositions, draft.disposition)
+      && (draft.disposition !== 'DROP_OFF' || (deskName && Object.hasOwn(handInMethods, draft.handInMethod)))
+    : categoryName && areaName
+
+  function setSubmitError(message) {
+    setSubmitErrors((previous) => ({ ...previous, [type]: message }))
+  }
 
   useEffect(() => {
     const controller = new AbortController()
@@ -47,20 +75,24 @@ export default function ReportWizard() {
       heading.current.focus()
       focusHeading.current = false
     }
-  }, [step, receipt])
+  }, [type, step, receipt])
 
   function changeStep(index) {
     if (index > step && (noOptions || !form.current.reportValidity())) return
 
     setSubmitError('')
     focusHeading.current = true
-    setStep(index)
-    setFurthestStep(Math.max(furthestStep, index))
+    setProgress((previous) => ({ ...previous, [type]: { step: index, furthest: Math.max(furthest, index) } }))
+  }
+
+  function changeType(nextType) {
+    setProgress((previous) => ({ ...previous, [nextType]: firstStep }))
+    navigate('/report?type=' + nextType, { replace: true })
   }
 
   function updateField(event) {
     const { name, value } = event.target
-    setDraft((previous) => ({ ...previous, [name]: value }))
+    setDrafts((previous) => ({ ...previous, [type]: { ...previous[type], [name]: value } }))
   }
 
   async function handleSubmit(event) {
@@ -69,30 +101,32 @@ export default function ReportWizard() {
       changeStep(step + 1)
       return
     }
-    if (!categoryName || !areaName || photosPending || photosFailed || submission.current?.pending) return
+    if (!ready || photoRequired || photosPending || photosFailed || submitting || submission.current[type]?.pending) return
 
-    const input = {
+    const handles = uploads.photos.map(({ staged }) => staged.handle)
+    const input = found ? foundItemInput(draft, handles) : {
       categoryId: draft.categoryId,
       areas: [{ [areaType]: areaId }],
       description: draft.description.trim() || undefined,
       proofDetail: draft.proofDetail.trim() || undefined,
-      photos: uploads.photos.length ? uploads.photos.map(({ staged }) => ({ handle: staged.handle })) : undefined,
+      photos: handles.length ? handles.map((handle) => ({ handle })) : undefined,
       approximateLoss: draft.approximateLoss ? new Date(draft.approximateLoss).toISOString() : undefined,
     }
     const signature = JSON.stringify(input)
     // Preserve the key when retrying the same draft after an uncertain response.
-    const key = submission.current?.signature === signature ? submission.current.key : crypto.randomUUID()
-    submission.current = { signature, key, pending: true }
+    const previous = submission.current[type]
+    const key = previous?.signature === signature ? previous.key : crypto.randomUUID()
+    submission.current[type] = { signature, key, pending: true }
     setSubmitting(true)
     setSubmitError('')
     try {
-      const { data } = await api('/lost-requests', {
+      const { data } = await api(found ? '/found-items' : '/lost-requests', {
         method: 'POST',
         body: input,
         headers: { 'Idempotency-Key': key, 'X-Human-Activity': 'true' },
       })
       focusHeading.current = true
-      setReceipt(data.referenceNumber)
+      setReceipts((previousReceipts) => ({ ...previousReceipts, [type]: data }))
     } catch (error) {
       if (error.code === 'INVALID_UPLOAD') {
         uploads.markUnavailable()
@@ -101,38 +135,29 @@ export default function ReportWizard() {
         setSubmitError(error.message)
       }
     } finally {
-      submission.current.pending = false
+      submission.current[type].pending = false
       setSubmitting(false)
     }
   }
 
-  if (receipt) {
-    return (
-      <section className="page-title report-confirmation">
-        <span className="icon-tile"><Icon name="check" /></span>
-        <h1 ref={heading} tabIndex={-1}>Lost report submitted</h1>
-        <p>Your report reference is <strong>{receipt}</strong>.</p>
-        <a className="btn yellow" href="/activity?tab=reports">My activity <Icon name="arrow" size={16} /></a>
-      </section>
-    )
-  }
+  if (receipt) return <ReportReceipt type={type} receipt={receipt} heading={heading} />
 
   return (
     <>
       <header className="page-title page-heading-actions">
         <div>
           <span className="eyebrow">Create a report</span>
-          <h1>Report a lost item</h1>
-          <p>Tell us what went missing and where you last remember having it.</p>
+          <h1>{reportTitle(type)}</h1>
+          <p>{found ? 'Tell us what you found and where you left it.' : 'Tell us what went missing and where you last remember having it.'}</p>
         </div>
         <a className="text-link report-exit" href="/home"><Icon name="close" size={17} /> Exit report</a>
       </header>
       <div className="report-layout">
         <div className="report-sidebar">
-          <ReportSteps step={step} furthestStep={furthestStep} onStepChange={changeStep} busy={submitting} />
+          <ReportSteps step={step} furthestStep={furthest} onStepChange={changeStep} busy={submitting} />
           <div className="report-privacy">
             <Icon name="shield" />
-            <p><strong>Privacy tip</strong> Keep serial numbers and unique proof in the ownership proof field.</p>
+            <p><strong>Privacy tip</strong> {found ? 'Avoid including names or contact details in photos or notes.' : 'Keep serial numbers and unique proof in the ownership proof field.'}</p>
           </div>
         </div>
         <section className="report-step" aria-labelledby="report-step-title">
@@ -150,16 +175,23 @@ export default function ReportWizard() {
                 )}
               </p>
             )}
-            {reference && (!categories.length || (!schools.length && !locations.length)) && (
-              <p className="form-notice">A category and an area must be available before you can submit a report.</p>
+            {reference && missingOptions && (
+              <p className="form-notice">{found ? 'A listed location is required to submit a found report.' : 'A category and an area must be available before you can submit a report.'}</p>
             )}
-            {step === 0 && <ReportType />}
+            {step === 0 && <ReportType type={type} onChange={changeType} />}
             {step === 1 && <>
-              <ItemDetails draft={draft} onFieldChange={updateField} categories={categories} />
-              <PhotoUpload uploads={uploads} label="Photos (optional)" />
+              {found
+                ? <ItemDescription description={draft.description} onFieldChange={updateField} />
+                : <ItemDetails draft={draft} onFieldChange={updateField} categories={categories} />}
+              <PhotoUpload uploads={uploads} label={found ? 'Photos (required)' : 'Photos (optional)'} />
             </>}
-            {step === 2 && <WhenAndWhere draft={draft} onFieldChange={updateField} schools={schools} locations={locations} />}
-            {isReview && <ReportReview draft={draft} categoryName={categoryName} areaName={areaName} onStepChange={changeStep} busy={submitting} photos={uploads.photos} />}
+            {step === 2 && (found
+              ? <FoundReportFields draft={draft} onFieldChange={updateField} locations={locations} desks={desks} />
+              : <WhenAndWhere draft={draft} onFieldChange={updateField} schools={schools} locations={locations} />)}
+            {isReview && <ReportReview type={type} draft={draft} categoryName={categoryName} areaName={areaName}
+              foundLocationName={foundLocationName} deskName={deskName}
+              onStepChange={changeStep} busy={submitting} photos={uploads.photos} />}
+            {isReview && photoRequired && <p className="form-notice" role="alert">Add at least one photo in item details.</p>}
             {isReview && !submitError && photosFailed && (
               <p className="form-notice" role="alert">Edit item details to retry or remove photos that could not be uploaded.</p>
             )}
@@ -171,7 +203,7 @@ export default function ReportWizard() {
                 </button>
               )}
               {isReview ? (
-                <button type="submit" className="btn" disabled={submitting || !categoryName || !areaName || photosPending || photosFailed}>
+                <button type="submit" className="btn" disabled={submitting || !ready || photoRequired || photosPending || photosFailed}>
                   {submitting ? 'Submitting…' : 'Submit report'}
                 </button>
               ) : (
