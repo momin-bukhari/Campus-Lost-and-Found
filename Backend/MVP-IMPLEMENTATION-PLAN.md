@@ -40,7 +40,7 @@ Build the found-item data path on top of uploads. Catalogue and desk screens can
 - [x] Implement reporter and scoped staff sightings, hourly reporter limits, and corroborated disappearance and restoration.
 - [x] Receive an in-place or gone item at a scoped desk while preserving its original report and issuing its physical tag.
 - [x] Relist expired held or in-place items with a fresh visibility deadline and an audited reason.
-- [ ] Implement duplicate merges.
+- [x] Merge duplicate found reports with photo selection, claim closure and scoped history.
 - [x] Implement the classification worker. Keep uncertain or pending items available under General where otherwise eligible, store the prediction and model metadata, and guard against stale photo results overwriting desk corrections.
 - [ ] Implement authenticated catalogue search and item detail, safe labels and photos, visibility checks, and signed seen-item tokens. Wire report uploads, browse, found-item history, and desk intake and verification screens to the API.
 

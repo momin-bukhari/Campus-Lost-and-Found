@@ -44,6 +44,14 @@ const verificationFields = {
   note: readableText(1000).optional(),
   reason: readableText(500).optional(),
 };
+export const mergeInput = z.object({
+  duplicateId: uuid,
+  expectedVersion: verificationFields.expectedVersion,
+  duplicateExpectedVersion: verificationFields.expectedVersion,
+  reason: readableText(500),
+  photoIds: z.array(uuid).min(1).max(5).refine((ids) => new Set(ids).size === ids.length, "Select each photo once."),
+}).strict();
+
 export const relistInput = z.object({
   expectedVersion: verificationFields.expectedVersion,
   reason: readableText(500),

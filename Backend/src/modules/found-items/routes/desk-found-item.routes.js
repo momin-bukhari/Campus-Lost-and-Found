@@ -4,9 +4,10 @@ import { requireIdempotencyKey } from "../../../middleware/idempotency.js";
 import { validate } from "../../../middleware/validate.js";
 import { bulkVerifyAtDesk, changeCustody, createAtDesk, verifyAtDesk } from "../services/desk-found-item.service.js";
 import { relistAtDesk } from "../services/relist.service.js";
+import { mergeAtDesk } from "../services/merge.service.js";
 import { moveToDesk } from "../services/move-to-desk.service.js";
 import { pendingAtDesk } from "../services/pending-items.service.js";
-import { bulkVerification, custodyChange, deskFoundItemParams, deskIntake, deskParams, inventoryQuery, moveToDeskInput, pendingQuery, relistInput, verifyDropoff } from "../validation/desk-found-item.validation.js";
+import { bulkVerification, custodyChange, deskFoundItemParams, deskIntake, deskParams, inventoryQuery, mergeInput, moveToDeskInput, pendingQuery, relistInput, verifyDropoff } from "../validation/desk-found-item.validation.js";
 import { inventoryAtDesk, inventoryItemAtDesk } from "../services/desk-inventory.service.js";
 import { recordSighting } from "../services/sightings.service.js";
 import { sightingInput } from "../validation/found-item.validation.js";
@@ -66,6 +67,11 @@ router.post("/desks/:deskId/items/:id/move-to-desk", ...staffWrite, validate(des
 
 router.post("/desks/:deskId/items/:id/relist", ...staffWrite, validate(deskFoundItemParams, "params"), validate(relistInput), async (req, res) => {
   const data = await relistAtDesk(req.user, req.params.deskId, req.params.id, req.body, req.get("idempotency-key"));
+  res.set("Cache-Control", "no-store").json({ data });
+});
+
+router.post("/desks/:deskId/items/:id/merge", ...staffWrite, validate(deskFoundItemParams, "params"), validate(mergeInput), async (req, res) => {
+  const data = await mergeAtDesk(req.user, req.params.deskId, req.params.id, req.body, req.get("idempotency-key"));
   res.set("Cache-Control", "no-store").json({ data });
 });
 

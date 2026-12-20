@@ -421,6 +421,43 @@ describe("matching, delivery and reporter activity with PostgreSQL", () => {
     }
   });
 
+  it("merges scoped duplicate stock atomically, preserving photo history and closing only duplicate claims", async () => {
+    const { item: primary, claim: kept } = await heldItemWithClaim();
+    const { item: duplicate, claim: closed } = await heldItemWithClaim();
+    const foreign = await reportItem({ deskId: fixtures.otherDesk.id });
+    const desk = `/desks/${fixtures.sharedDesk.id}/items`;
+    const path = `${desk}/${primary.id}/merge`;
+    const original = (await request(`${desk}/${primary.id}`, deskToken)).body.data;
+    const other = (await request(`${desk}/${duplicate.id}`, deskToken)).body.data;
+    const photoIds = [other.photos[0].id, original.photos[0].id];
+    const input = { duplicateId: duplicate.id, expectedVersion: primary.version,
+      duplicateExpectedVersion: duplicate.version, reason: "Same physical item at counter", photoIds };
+    assert.equal((await request(path, deskToken, { ...input, duplicateId: foreign.id })).status, 404);
+    assert.equal((await request(path, deskToken, { ...input, duplicateExpectedVersion: 2 })).status, 409);
+    assert.equal((await request(path, deskToken, { ...input, photoIds: [randomUUID()] })).status, 422);
+    const key = randomUUID();
+    const result = await request(path, deskToken, input, "POST", key);
+    assert.equal(result.status, 200, JSON.stringify(result.body));
+    assert.deepEqual(await request(path, deskToken, input, "POST", key), result);
+    assert.equal(result.body.data.primary.photos[1].id, original.photos[0].id);
+    assert.deepEqual(result.body.data.duplicate, { id: duplicate.id, version: 2, mergedIntoId: primary.id, status: "WITHDRAWN" });
+    const retained = (await request(`${desk}/${duplicate.id}`, deskToken)).body.data;
+    assert.deepEqual(retained.photos, other.photos);
+    assert.equal(retained.mergedIntoId, primary.id);
+    const copy = await db.reportPhoto.findUniqueOrThrow({ where: { id: result.body.data.primary.photos[0].id } });
+    const source = await db.reportPhoto.findUniqueOrThrow({ where: { id: other.photos[0].id } });
+    assert.equal(copy.storagePath, source.storagePath);
+    assert.equal((await request(`/items/${duplicate.id}`, reporterToken)).status, 404);
+    assert.equal((await db.claim.findUniqueOrThrow({ where: { id: kept.id } })).status, "ACTIVE");
+    assert.equal((await db.claim.findUniqueOrThrow({ where: { id: closed.id } })).status, "CLOSED");
+    assert.equal(await db.inboxEntry.count({ where: { type: "CLAIM_CLOSED", target: { path: ["claimId"], equals: closed.id } } }), 1);
+    assert.equal(await db.auditEvent.count({ where: { action: "found_item.merged", subjectId: { in: [primary.id, duplicate.id] } } }), 2);
+    const another = await reportItem({ status: "HELD_AT_DESK", verifiedAt: new Date() });
+    assert.equal((await request(`${desk}/${another.id}/merge`, deskToken, {
+      ...input, duplicateId: primary.id, duplicateExpectedVersion: 2,
+    })).status, 409);
+  });
+
   async function heldItemWithClaim() {
     const item = await reportItem({ status: "HELD_AT_DESK", verifiedAt: new Date() });
     const claim = await db.claim.create({ data: {
