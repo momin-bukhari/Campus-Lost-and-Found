@@ -31,75 +31,114 @@ export function verifyAtDesk(user, deskId, id, input, key) {
     const cached = await replayCommand(tx, user.id, route, key, input);
     if (cached) return cached;
 
-    const where = { id, deskId };
-    const [locked] = await tx.$queryRaw`
-      SELECT id FROM campus."FoundItem" WHERE id = ${id}::uuid AND "deskId" = ${deskId}::uuid FOR UPDATE
-    `;
-    if (!locked) throw new AppError(404, "NOT_FOUND", "Found report was not found at this desk.");
-    const record = await tx.foundItem.findUniqueOrThrow({
-      where, include: { photos: foundItemInclude.photos },
-    });
-    if (record.version !== input.expectedVersion) {
-      throw new AppError(409, "STALE_VERSION", "This found report has changed. Reload it and try again.");
-    }
-    if (record.status !== "PENDING_DESK") {
-      throw new AppError(409, "INVALID_TRANSITION", "Only pending drop-offs can be verified.");
-    }
-
-    const now = new Date();
-    const present = input.outcome === "PRESENT";
-    const photosChanged = input.photos && (input.photos.length !== record.photos.length
-      || input.photos.some(({ id: retainedId }, index) => retainedId !== record.photos[index]?.id));
-    if (input.categoryId) {
-      const category = await tx.category.findUnique({ where: { id: input.categoryId }, select: { isActive: true } });
-      requireFoundReference(category, "categoryId");
-    }
-    if (photosChanged) {
-      await replaceReportPhotos(tx, { record, photos: input.photos, uploaderId: user.id, purpose: "FOUND", now });
-    }
-    const refreshClassification = photosChanged && !input.categoryId && record.classificationStatus !== "CORRECTED";
-    const settings = present ? await tx.campusSettings.findUniqueOrThrow({ where: { id: 1 } }) : null;
-    const saved = await tx.foundItem.update({
-      where,
-      data: {
-        status: present ? "HELD_AT_DESK" : "NOT_FOUND_AT_DESK",
-        verifiedAt: now,
-        version: { increment: 1 },
-        shelf: input.shelf,
-        description: input.description,
-        ...(present ? { visibleUntil: new Date(now.getTime() + settings.visibilityDays * DAY_MS) } : {}),
-        ...(photosChanged ? {
-          photoRevision: { increment: 1 },
-          predictedCategoryId: null,
-          predictionConfidence: null,
-          predictionModel: null,
-          predictedAt: null,
-        } : {}),
-        ...(input.categoryId ? { categoryId: input.categoryId, classificationStatus: "CORRECTED" } : {}),
-        ...(refreshClassification ? { categoryId: null, classificationStatus: "PENDING" } : {}),
-      },
-      include: deskItemInclude,
-    });
-    if (refreshClassification) await queueClassification(tx, saved);
-    const noteText = [input.reason, input.note].filter(Boolean).join("\n\n");
-    const note = noteText ? await tx.internalNote.create({ data: { foundItemId: id, authorId: user.id, body: noteText } }) : null;
-    await tx.auditEvent.create({ data: {
-      actorId: user.id,
-      actorRole: user.role,
-      deskId,
-      action: present ? "found_item.dropoff_confirmed" : "found_item.dropoff_not_found",
-      subjectType: "FOUND_ITEM",
-      subjectId: id,
-      details: {
-        from: record.status, to: saved.status, version: saved.version, physicalTag: saved.physicalTag,
-        noteId: note?.id ?? null, reportedAt: record.createdAt.toISOString(), verifiedAt: now.toISOString(),
-      },
-    } });
-    await queueDropoffOutcome(tx, saved);
-    const response = presentDeskItem(saved, deskId);
+    const response = await verifyDropoffItem(tx, user, deskId, id, input);
     await saveCommand(tx, user.id, route, key, input, response);
     return response;
   });
+}
+
+async function verifyDropoffItem(tx, user, deskId, id, input) {
+  const where = { id, deskId };
+  const [locked] = await tx.$queryRaw`
+    SELECT id FROM campus."FoundItem" WHERE id = ${id}::uuid AND "deskId" = ${deskId}::uuid FOR UPDATE
+  `;
+  if (!locked) throw new AppError(404, "NOT_FOUND", "Found report was not found at this desk.");
+  const record = await tx.foundItem.findUniqueOrThrow({
+    where, include: { photos: foundItemInclude.photos },
+  });
+  if (record.version !== input.expectedVersion) {
+    throw new AppError(409, "STALE_VERSION", "This found report has changed. Reload it and try again.");
+  }
+  if (record.status !== "PENDING_DESK") {
+    throw new AppError(409, "INVALID_TRANSITION", "Only pending drop-offs can be verified.");
+  }
+
+  const now = new Date();
+  const present = input.outcome === "PRESENT";
+  const photosChanged = input.photos && (input.photos.length !== record.photos.length
+    || input.photos.some(({ id: retainedId }, index) => retainedId !== record.photos[index]?.id));
+  if (input.categoryId) {
+    const category = await tx.category.findUnique({ where: { id: input.categoryId }, select: { isActive: true } });
+    requireFoundReference(category, "categoryId");
+  }
+  if (photosChanged) {
+    await replaceReportPhotos(tx, { record, photos: input.photos, uploaderId: user.id, purpose: "FOUND", now });
+  }
+  const refreshClassification = photosChanged && !input.categoryId && record.classificationStatus !== "CORRECTED";
+  const settings = present ? await tx.campusSettings.findUniqueOrThrow({ where: { id: 1 } }) : null;
+  const saved = await tx.foundItem.update({
+    where,
+    data: {
+      status: present ? "HELD_AT_DESK" : "NOT_FOUND_AT_DESK",
+      verifiedAt: now,
+      version: { increment: 1 },
+      shelf: input.shelf,
+      description: input.description,
+      ...(present ? { visibleUntil: new Date(now.getTime() + settings.visibilityDays * DAY_MS) } : {}),
+      ...(photosChanged ? {
+        photoRevision: { increment: 1 },
+        predictedCategoryId: null,
+        predictionConfidence: null,
+        predictionModel: null,
+        predictedAt: null,
+      } : {}),
+      ...(input.categoryId ? { categoryId: input.categoryId, classificationStatus: "CORRECTED" } : {}),
+      ...(refreshClassification ? { categoryId: null, classificationStatus: "PENDING" } : {}),
+    },
+    include: deskItemInclude,
+  });
+  if (refreshClassification) await queueClassification(tx, saved);
+  const noteText = [input.reason, input.note].filter(Boolean).join("\n\n");
+  const note = noteText ? await tx.internalNote.create({ data: { foundItemId: id, authorId: user.id, body: noteText } }) : null;
+  await tx.auditEvent.create({ data: {
+    actorId: user.id,
+    actorRole: user.role,
+    deskId,
+    action: present ? "found_item.dropoff_confirmed" : "found_item.dropoff_not_found",
+    subjectType: "FOUND_ITEM",
+    subjectId: id,
+    details: {
+      from: record.status, to: saved.status, version: saved.version, physicalTag: saved.physicalTag,
+      noteId: note?.id ?? null, reportedAt: record.createdAt.toISOString(), verifiedAt: now.toISOString(),
+    },
+  } });
+  await queueDropoffOutcome(tx, saved);
+  return presentDeskItem(saved, deskId);
+}
+
+export async function bulkVerifyAtDesk(user, deskId, input, key) {
+  const route = `POST:/desks/${deskId}/bulk-verify`;
+  // Bind the whole batch before processing rows so an interrupted key cannot be repurposed.
+  await runSerializableCommand(prisma, async (tx) => {
+    await requireDeskScope(tx, user, deskId, { write: true });
+    if (!await replayCommand(tx, user.id, route, key, input)) {
+      await saveCommand(tx, user.id, route, key, input, { accepted: true });
+    }
+  });
+
+  const results = [];
+  for (const { itemId, expectedVersion } of input.items) {
+    const rowRoute = `${route}/${itemId}`;
+    const rowInput = { outcome: input.outcome, expectedVersion, reason: input.reason };
+    const result = await runSerializableCommand(prisma, async (tx) => {
+      await requireDeskScope(tx, user, deskId, { write: true });
+      const cached = await replayCommand(tx, user.id, rowRoute, key, rowInput);
+      if (cached) return cached;
+
+      let row;
+      try {
+        const item = await verifyDropoffItem(tx, user, deskId, itemId, rowInput);
+        row = { itemId, result: "VERIFIED", status: item.status, version: item.version, physicalTag: item.physicalTag };
+      } catch (error) {
+        if (!(error instanceof AppError) || !["NOT_FOUND", "STALE_VERSION", "INVALID_TRANSITION"].includes(error.code)) throw error;
+        row = { itemId, result: error.code === "NOT_FOUND" ? "UNAVAILABLE" : error.code };
+      }
+      await saveCommand(tx, user.id, rowRoute, key, rowInput, row);
+      return row;
+    });
+    results.push(result);
+  }
+  return results;
 }
 
 export function createAtDesk(user, deskId, input, key) {

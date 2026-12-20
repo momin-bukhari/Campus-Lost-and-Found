@@ -2,9 +2,9 @@ import { Router } from "express";
 import { authenticate, requireActive, requireRole } from "../../../middleware/auth.js";
 import { requireIdempotencyKey } from "../../../middleware/idempotency.js";
 import { validate } from "../../../middleware/validate.js";
-import { changeCustody, createAtDesk, verifyAtDesk } from "../services/desk-found-item.service.js";
+import { bulkVerifyAtDesk, changeCustody, createAtDesk, verifyAtDesk } from "../services/desk-found-item.service.js";
 import { pendingAtDesk } from "../services/pending-items.service.js";
-import { custodyChange, deskFoundItemParams, deskIntake, deskParams, inventoryQuery, pendingQuery, verifyDropoff } from "../validation/desk-found-item.validation.js";
+import { bulkVerification, custodyChange, deskFoundItemParams, deskIntake, deskParams, inventoryQuery, pendingQuery, verifyDropoff } from "../validation/desk-found-item.validation.js";
 import { inventoryAtDesk, inventoryItemAtDesk } from "../services/desk-inventory.service.js";
 
 const router = Router();
@@ -21,6 +21,11 @@ router.get("/desks/:deskId/items", ...staff, validate(deskParams, "params"), val
 
 router.get("/desks/:deskId/items/:id", ...staff, validate(deskFoundItemParams, "params"), async (req, res) => {
   const data = await inventoryItemAtDesk(req.user, req.params.deskId, req.params.id);
+  res.set("Cache-Control", "no-store").json({ data });
+});
+
+router.post("/desks/:deskId/bulk-verify", ...staffWrite, validate(deskParams, "params"), validate(bulkVerification), async (req, res) => {
+  const data = await bulkVerifyAtDesk(req.user, req.params.deskId, req.body, req.get("idempotency-key"));
   res.set("Cache-Control", "no-store").json({ data });
 });
 

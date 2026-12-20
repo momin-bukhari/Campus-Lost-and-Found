@@ -44,6 +44,14 @@ const verificationFields = {
   note: readableText(1000).optional(),
   reason: readableText(500).optional(),
 };
+export const bulkVerification = z.object({
+  outcome: z.enum(["PRESENT", "NOT_FOUND"]),
+  reason: verificationFields.reason,
+  items: z.array(z.object({ itemId: uuid, expectedVersion: verificationFields.expectedVersion }).strict())
+    .min(1).max(100).refine((items) => new Set(items.map(({ itemId }) => itemId)).size === items.length,
+      "Each item may appear only once."),
+}).strict();
+
 export const custodyChange = z.object({
   action: z.enum(["MARK_MISSING", "FOUND_AGAIN"]),
   expectedVersion: verificationFields.expectedVersion,

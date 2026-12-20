@@ -250,6 +250,36 @@ describe("matching, delivery and reporter activity with PostgreSQL", () => {
     assert.equal((await request("/public/summary")).status, 200);
   });
 
+  it("verifies mixed batches independently and replays every row", async () => {
+    const path = `/desks/${fixtures.sharedDesk.id}/bulk-verify`;
+    const valid = await reportItem();
+    const stale = await reportItem({ version: 2 });
+    const withdrawn = await reportItem({ status: "WITHDRAWN" });
+    const foreign = await reportItem({ deskId: fixtures.otherDesk.id });
+    const items = [stale, withdrawn, foreign, valid].map(({ id }) => ({ itemId: id, expectedVersion: 1 }));
+    const input = { items, outcome: "PRESENT", reason: "Counter inventory check" };
+    const key = randomUUID();
+    assert.equal((await request(path, otherDeskToken, input)).status, 404);
+    assert.equal((await request(path, deskToken, { ...input, items: [items[0], items[0]] })).status, 422);
+    const batch = await request(path, deskToken, input, "POST", key);
+    assert.equal(batch.status, 200, JSON.stringify(batch.body));
+    const rows = batch.body.data;
+    assert.deepEqual(rows.map(({ result }) => result), ["STALE_VERSION", "INVALID_TRANSITION", "UNAVAILABLE", "VERIFIED"]);
+    assert.deepEqual(rows[2], { itemId: foreign.id, result: "UNAVAILABLE" });
+    assert.ok(rows[3].physicalTag);
+    assert.equal(rows[3].status, "HELD_AT_DESK");
+    assert.deepEqual(await request(path, deskToken, input, "POST", key), batch);
+    assert.equal((await request(path, deskToken, { ...input, items: [items[3]] }, "POST", key)).status, 409);
+    assert.equal(await db.auditEvent.count({ where: { subjectId: valid.id, action: "found_item.dropoff_confirmed" } }), 1);
+    assert.equal(await db.outboxJob.count({ where: { eventKey: `found-item.dropoff:${valid.id}:2` } }), 1);
+
+    const absent = await request(path, deskToken, { outcome: "NOT_FOUND", items: [{ itemId: stale.id, expectedVersion: 2 }] });
+    assert.equal(absent.body.data[0].status, "NOT_FOUND_AT_DESK");
+    const saved = await db.foundItem.findUniqueOrThrow({ where: { id: stale.id } });
+    assert.deepEqual(saved.visibleUntil, stale.visibleUntil);
+    assert.equal(await db.inboxEntry.count({ where: { sourceKey: `found-item.dropoff:${stale.id}:3`, type: "DROPOFF_NOT_FOUND" } }), 1);
+  });
+
   async function heldItemWithClaim() {
     const item = await reportItem({ status: "HELD_AT_DESK", verifiedAt: new Date() });
     const claim = await db.claim.create({ data: {
