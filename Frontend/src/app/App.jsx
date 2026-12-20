@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef } from 'react'
+import Browse from '../features/catalogue/Browse.jsx'
 import Activity from '../features/activity/Activity.jsx'
 import AccountEmail from '../features/auth/AccountEmail.jsx'
 import Home from '../features/home/Home.jsx'
@@ -17,6 +18,7 @@ const StaffWorkspace = lazy(() => import('../features/staff/StaffWorkspace.jsx')
 const pages = {
   '/home': { title: 'Home', component: Home },
   '/report': { component: Report },
+  '/browse': { title: 'Browse found items', component: Browse },
   '/activity': { title: 'My activity', component: Activity },
   '/sign-in': { title: 'Sign in', component: SignIn },
   '/sign-up': { title: 'Create an account', component: AccountEmail },
