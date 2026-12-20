@@ -5,7 +5,7 @@ import { includeRequest } from "../data/lost-request-select.js";
 import { invalidReference } from "./lost-request-errors.js";
 import { toPublicLostRequest } from "./lost-request-presenter.js";
 
-const ownerHistoryActions = ["create", "update", "close_found", "close_not_needed", "extend", "reopen", "expire"];
+const ownerHistoryActions = ["create", "update", "close_found", "close_not_needed", "extend", "reopen", "expire", "close_collected", "pickup_reversed"];
 function lossHistory(tx, id) {
   return tx.auditEvent.findMany({
     where: { subjectId: id, subjectType: "LOST_REQUEST", action: { in: ownerHistoryActions.map((name) => "lost_request." + name) } },

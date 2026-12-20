@@ -14,6 +14,7 @@ export const deskIdParamsSchema = z.object({ deskId: uuid, id: uuid }).strict();
 export const createHandoverSchema = z.object({ itemId: uuid, expectedVersion, ...recipientFields, note: z.string().trim().max(1000).optional(), closeLostRequestId: uuid.optional() }).strict()
   .refine(hasOneRecipient, "Provide either a linked recipientId or manual recipient details.")
   .refine(validRecipientFields, "Provide exactly one complete collector identity.")
+  .refine((v) => v.recipientId || v.note, { path: ["note"], message: "Record how ownership was checked for the walk-in." })
   .refine((v) => !v.closeLostRequestId || Boolean(v.recipientId), "A lost request can only be closed for a linked collector.");
 export const lifecycleSchema = z.object({ expectedVersion, reason: z.string().trim().min(1).max(500) }).strict();
 export const correctionSchema = z.object({ expectedVersion, reason: z.string().trim().min(1).max(500), ...recipientFields }).strict()

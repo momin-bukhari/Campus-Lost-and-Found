@@ -58,7 +58,7 @@ Build claims against visible, verified stock. Build handovers on the same item v
 - [x] Implement handover history, masked receipts, wrong-collector correction, and reversal. Preserve original receipts and reconcile claim and lost-request states affected by the handover.
 - [ ] Wire reporter claim actions and desk review, pickup, receipt printing, and correction screens.
 
-Advance when a two-claimant pickup produces one current receipt and consistent claim states, a competing pickup gets a stale-state conflict, and a walk-in can collect without a claim.
+PostgreSQL acceptance coverage includes competing pickup attempts, a two-claimant correction and reversal, recovery of an eligible linked loss, and walk-in pickup after catalogue expiry.
 
 ## 4. Deliver matching, notifications, and reporter activity
 

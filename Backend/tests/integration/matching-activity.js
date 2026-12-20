@@ -564,6 +564,52 @@ describe("matching, delivery and reporter activity with PostgreSQL", () => {
     assert.equal(history.body.data[0].claims.length, 2);
   });
 
+  it("reconciles contested pickup, linked loss, corrected receipt and walk-in pickup on expired stock", async () => {
+    const old = new Date(Date.now() - 40 * day);
+    const item = await reportItem({ status: "HELD_AT_DESK", foundAt: old, createdAt: old,
+      verifiedAt: old, visibleUntil: new Date(Date.now() - day) });
+    const claim = await db.claim.create({ data: { foundItemId: item.id, reporterId: fixtures.reporter.id, proof: "Reporter proof" } });
+    const other = await db.claim.create({ data: { foundItemId: item.id, reporterId: fixtures.restricted.id, proof: "Other claimant proof" } });
+    const loss = (await request("/lost-requests", reporterToken, { categoryId: item.categoryId,
+      areas: [{ locationId: fixtures.lossLocation.id }] })).body.data;
+    const path = `/desks/${fixtures.sharedDesk.id}/handovers`;
+    const input = { itemId: item.id, expectedVersion: item.version, recipientId: fixtures.reporter.id,
+      closeLostRequestId: loss.id, note: "Identifying detail confirmed at the counter" };
+    const clerk = (await request("/auth/login", null, { email: fixtures.overlappingOperator.email,
+      password: fixtures.password })).body.data.accessToken;
+    const outcomes = await Promise.all([deskToken, clerk].map((token) => request(path, token, input)));
+    assert.deepEqual(outcomes.map(({ status }) => status).sort(), [201, 409]);
+    const receipt = outcomes.find(({ status }) => status === 201).body.data;
+    assert.equal(receipt.claimId, claim.id);
+    assert.equal((await request(`/lost-requests/${loss.id}`, reporterToken)).body.data.status, "CLOSED_COLLECTED");
+    const fix = { expectedVersion: receipt.item.version, recipientId: fixtures.restricted.id, reason: "Corrected verified collector" };
+    const key = randomUUID();
+    const corrected = await request(path + "/" + receipt.id, deskToken, fix, "PATCH", key);
+    assert.equal(corrected.status, 200, JSON.stringify(corrected.body));
+    assert.deepEqual(await request(path + "/" + receipt.id, deskToken, fix, "PATCH", key), corrected);
+    const replacement = corrected.body.data;
+    assert.equal(replacement.replacesHandoverId, receipt.id);
+    assert.equal(replacement.claimId, other.id);
+    const mine = (await request(`/lost-requests/${loss.id}`, reporterToken)).body.data;
+    assert.equal(mine.status, "OPEN");
+    assert.deepEqual(mine.history.slice(-2).map(({ action }) => action), ["lost_request.close_collected", "lost_request.pickup_reversed"]);
+    assert.equal(await db.inboxEntry.count({ where: { userId: fixtures.reporter.id, sourceKey: `handover.reversed:${receipt.id}` } }), 1);
+    const undone = await request(path + "/" + replacement.id + "/reverse", deskToken, {
+      expectedVersion: replacement.item.version, reason: "Physical item returned",
+    });
+    assert.equal(undone.status, 200);
+    assert.equal(await db.claim.count({ where: { foundItemId: item.id, status: "ACTIVE" } }), 2);
+    assert.equal((await request(`/items/${item.id}`, reporterToken)).status, 404);
+    const manual = { itemId: item.id, expectedVersion: undone.body.data.item.version, participantType: "VISITOR",
+      recipientName: "Walk-in Collector", recipientIdType: "Visitor pass", recipientIdNumber: "TEST-0001" };
+    assert.equal((await request(path, deskToken, manual)).status, 422);
+    const pickup = await request(path, deskToken, { ...manual, note: "Confirmed private identifying details." });
+    assert.equal(pickup.status, 201, JSON.stringify(pickup.body));
+    assert.equal(pickup.body.data.claimId, null);
+    assert.equal(await db.handover.count({ where: { foundItemId: item.id, reversedAt: null } }), 1);
+    assert.equal(await db.claim.count({ where: { foundItemId: item.id, status: "CLOSED" } }), 2);
+  });
+
   async function heldItemWithClaim() {
     const item = await reportItem({ status: "HELD_AT_DESK", verifiedAt: new Date() });
     const claim = await db.claim.create({ data: {

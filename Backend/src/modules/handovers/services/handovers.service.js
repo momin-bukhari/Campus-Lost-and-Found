@@ -73,6 +73,10 @@ export function createHandoversService({ db = defaultDb, now = () => new Date() 
     for (const claim of claims) await tx.claim.update({ where: { id: claim.id }, data: { status: claim.id === winning?.id ? "FULFILLED" : "CLOSED" } });
     if (lost) {
       const closed = await tx.lostRequest.update({ where: { id: lost.id }, data: { status: "CLOSED_COLLECTED", updatedAt: now() }, select: { updatedAt: true } });
+      await tx.auditEvent.create({ data: { actorId: user.id, actorRole: user.role, deskId: item.deskId,
+        subjectType: "LOST_REQUEST", subjectId: lost.id, action: "lost_request.close_collected",
+        details: { from: lost.status, to: "CLOSED_COLLECTED", handoverId: receipt.id },
+      } });
       decisionSnapshot.lostRequestAfterUpdatedAt = closed.updatedAt.toISOString();
       await tx.handover.update({ where: { id: receipt.id }, data: { decisionSnapshot } });
     }
@@ -124,17 +128,33 @@ export function createHandoversService({ db = defaultDb, now = () => new Date() 
     if (!active || active.id !== handover.id) fail(409, "INVALID_TRANSITION", "Only the current handover can be reversed.");
     const snapshot = handover.decisionSnapshot ?? {};
     for (const prior of snapshot.claimBeforeStates ?? []) await tx.claim.update({ where: { id: prior.id }, data: { status: prior.status } });
+    let restoredLostRequestId = null;
     if (snapshot.lostRequestBefore) {
       const current = await tx.lostRequest.findUnique({ where: { id: snapshot.lostRequestBefore.id }, select: { status: true, updatedAt: true } });
       const closureStillAttributed = current?.status === "CLOSED_COLLECTED" && snapshot.lostRequestAfterUpdatedAt
         && current.updatedAt?.getTime() === new Date(snapshot.lostRequestAfterUpdatedAt).getTime();
-      if (closureStillAttributed) await tx.lostRequest.update({ where: { id: snapshot.lostRequestBefore.id }, data: { status: snapshot.lostRequestBefore.status, updatedAt: now() } });
+      if (closureStillAttributed) {
+        restoredLostRequestId = snapshot.lostRequestBefore.id;
+        await tx.lostRequest.update({ where: { id: restoredLostRequestId }, data: { status: snapshot.lostRequestBefore.status, updatedAt: now() } });
+        await tx.auditEvent.create({ data: { actorId: user.id, actorRole: user.role, deskId: item.deskId,
+          subjectType: "LOST_REQUEST", subjectId: restoredLostRequestId, action: "lost_request.pickup_reversed",
+          details: { from: "CLOSED_COLLECTED", to: snapshot.lostRequestBefore.status, handoverId: handover.id },
+        } });
+      }
     }
     await tx.foundItem.update({ where: { id: item.id }, data: { status: "HELD_AT_DESK", version: { increment: 1 } } });
     await tx.handover.update({ where: { id: handover.id }, data: { reversedAt: now() } });
+    if (handover.recipientId) {
+      const account = await tx.user.findFirst({ where: { id: handover.recipientId, status: { not: "DISABLED" },
+        emailVerifiedAt: { not: null } }, select: { id: true } });
+      if (account) await tx.inboxEntry.create({ data: {
+        userId: account.id, type: "HANDOVER_CORRECTED", sourceKey: `handover.reversed:${handover.id}`,
+        target: { foundItemId: item.id },
+      } });
+    }
     await tx.auditEvent.create({ data: { actorId: user.id, actorRole: user.role, deskId: item.deskId, action: "HANDOVER_REVERSED",
       subjectType: "HANDOVER", subjectId: handover.id, details: { foundItemId: item.id, reason, version: item.version + 1,
-        restoredClaimIds: (snapshot.claimBeforeStates ?? []).map((claim) => claim.id), restoredLostRequestId: snapshot.lostRequestBefore?.id ?? null } } });
+        restoredClaimIds: (snapshot.claimBeforeStates ?? []).map((claim) => claim.id), restoredLostRequestId } } });
   }
   async function reverse(user, deskId, id, input, key) {
     const route = `POST:/desks/${deskId}/handovers/${id}/reverse`;
