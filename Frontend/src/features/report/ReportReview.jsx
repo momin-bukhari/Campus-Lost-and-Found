@@ -1,13 +1,30 @@
+import { PhotoUploadList } from '../../shared/photos/PhotoUpload.jsx'
+import { dispositions, handInMethods } from './reportSubmission.js'
 import { steps } from './steps.js'
 
-function formatLossTime(value) {
-  if (!value) return 'Not provided'
+function formatTime(value, fallback = 'Not provided') {
+  if (!value) return fallback
 
-  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return 'Invalid date'
+  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date)
 }
 
-export default function ReportReview({ draft, categoryName, areaName, onStepChange, busy }) {
-  const details = [
+export default function ReportReview({ type, draft, categoryName, areaName, foundLocationName, deskName, onStepChange, busy, photos }) {
+  const details = type === 'found' ? [
+    [{ label: 'Report type', value: 'Found item' }],
+    [{ label: 'Description', value: draft.description || 'Not provided' }],
+    [
+      { label: 'Original found location', value: foundLocationName },
+      { label: 'Found date and time', value: formatTime(draft.foundAt, 'Time of submission') },
+      ...(draft.locationNote ? [{ label: 'Location note', value: draft.locationNote }] : []),
+      { label: 'Disposition', value: dispositions[draft.disposition] },
+      ...(draft.disposition === 'DROP_OFF' ? [
+        { label: 'Custody desk', value: deskName },
+        { label: 'Hand-in method', value: handInMethods[draft.handInMethod] },
+      ] : []),
+    ],
+  ] : [
     [{ label: 'Report type', value: 'Lost item' }],
     [
       { label: 'Category', value: categoryName },
@@ -16,7 +33,7 @@ export default function ReportReview({ draft, categoryName, areaName, onStepChan
     ],
     [
       { label: 'Area', value: areaName },
-      { label: 'Approximate date and time', value: formatLossTime(draft.approximateLoss) },
+      { label: 'Approximate date and time', value: formatTime(draft.approximateLoss) },
     ],
   ]
 
@@ -33,6 +50,10 @@ export default function ReportReview({ draft, categoryName, areaName, onStepChan
                   <dd>{value}</dd>
                 </div>
               ))}
+              {index === 1 && photos.length > 0 && <div>
+                <dt className="eyebrow">Private photos</dt>
+                <dd><PhotoUploadList photos={photos} /></dd>
+              </div>}
             </dl>
             <button
               type="button"

@@ -1,22 +1,30 @@
 import Icon from '../../shared/ui/Icon.jsx'
 
-export function ReportType() {
-  return (
-    <>
-      <p className="step-description">Start a report for something you lost on campus.</p>
-      <ul className="report-choices">
-        <li className="report-choice selected">
-          <span className="icon-tile"><Icon name="search" /></span>
-          <div><strong>I lost an item</strong><small>Describe a missing item for campus desks.</small></div>
-          <span className="selected-mark" aria-label="Selected"><Icon name="check" size={16} /></span>
-        </li>
-        <li className="report-choice">
-          <span className="icon-tile"><Icon name="box" /></span>
-          <div><strong>I found an item</strong><small>Found-item reporting is unavailable here.</small></div>
-        </li>
-      </ul>
-    </>
-  )
+const reportChoices = [
+  { value: 'lost', icon: 'search', label: 'I lost an item', description: 'Describe a missing item for campus desks.' },
+  { value: 'found', icon: 'box', label: 'I found an item', description: 'Report an item left in place or dropped off at a desk.' },
+]
+
+export function ReportType({ type, onChange }) {
+  return <fieldset className="report-choices">
+    <legend className="step-description">Choose what happened.</legend>
+    {reportChoices.map(({ value, icon, label, description }) => (
+      <label className={'report-choice' + (type === value ? ' selected' : '')} key={value}>
+        <span className="icon-tile"><Icon name={icon} /></span>
+        <span><strong>{label}</strong><small>{description}</small></span>
+        <input type="radio" name="report-type" value={value} checked={type === value}
+          onChange={() => onChange(value)} aria-label={label} />
+      </label>
+    ))}
+  </fieldset>
+}
+
+export function ItemDescription({ description, onFieldChange }) {
+  return <div className="field">
+    <label htmlFor="description">Description (optional)</label>
+    <textarea id="description" name="description" maxLength={500} rows={3}
+      value={description} onChange={onFieldChange} />
+  </div>
 }
 
 export function ItemDetails({ draft, onFieldChange, categories }) {
@@ -30,17 +38,7 @@ export function ItemDetails({ draft, onFieldChange, categories }) {
           {categories.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
         </select>
       </div>
-      <div className="field">
-        <label htmlFor="description">Description (optional)</label>
-        <textarea
-          id="description"
-          name="description"
-          maxLength={500}
-          rows={3}
-          value={draft.description}
-          onChange={onFieldChange}
-        />
-      </div>
+      <ItemDescription description={draft.description} onFieldChange={onFieldChange} />
       <div className="field">
         <label htmlFor="proof-detail">Ownership proof (optional)</label>
         <textarea

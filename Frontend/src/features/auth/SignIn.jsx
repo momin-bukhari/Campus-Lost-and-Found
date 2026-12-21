@@ -3,12 +3,21 @@ import Icon from '../../shared/ui/Icon.jsx'
 import Logo from '../../shared/ui/Logo.jsx'
 import { useSession } from '../../shared/session/session.js'
 import { navigate } from '../../app/navigation.js'
+import { browseHref, catalogueQuery } from '../catalogue/catalogueQuery.js'
+import { itemSignInReturn } from '../catalogue/itemRoutes.js'
+import { activitySignInReturn } from '../activity/activityRoutes.js'
 import './SignIn.css'
 
 export default function SignIn({ search }) {
   const { user, restoring, signIn } = useSession()
   const next = new URLSearchParams(search).get('next')
-  const destination = ['/activity', '/report?type=lost'].includes(next) ? next : '/home'
+  let destination = ['/activity', '/report?type=lost', '/report?type=found'].includes(next) ? next : '/home'
+  if (next === '/browse' || next?.startsWith('/browse?')) {
+    const filters = catalogueQuery(next.slice('/browse'.length))
+    destination = browseHref(filters, filters.get('cursor'))
+  } else {
+    destination = itemSignInReturn(next) ?? activitySignInReturn(next) ?? destination
+  }
   const [submitting, setSubmitting] = useState(false)
   const [role, setRole] = useState('student')
   const [feedback, setFeedback] = useState('')

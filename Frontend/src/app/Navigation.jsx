@@ -3,7 +3,7 @@ import { useSession } from '../shared/session/session.js'
 
 const navigation = [
   { path: '/home', label: 'Home', icon: 'home' },
-  { path: '/home#campus-search', label: 'Browse', icon: 'search' },
+  { path: '/browse', label: 'Browse', icon: 'search' },
   { path: '/report?type=lost', label: 'Report', icon: 'plus' },
   { path: '/activity', label: 'Activity', icon: 'activity' },
 ]

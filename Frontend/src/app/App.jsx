@@ -1,8 +1,14 @@
 import { lazy, Suspense, useEffect, useRef } from 'react'
+import Browse from '../features/catalogue/Browse.jsx'
+import ItemDetail from '../features/catalogue/ItemDetail.jsx'
+import { isItemDetailPath } from '../features/catalogue/itemRoutes.js'
 import Activity from '../features/activity/Activity.jsx'
+import PersonalRecord from '../features/activity/PersonalRecord.jsx'
+import { isRecordPath } from '../features/activity/activityRoutes.js'
 import AccountEmail from '../features/auth/AccountEmail.jsx'
 import Home from '../features/home/Home.jsx'
 import Report from '../features/report/Report.jsx'
+import { reportTitle, reportType } from '../features/report/reportSubmission.js'
 import SignIn from '../features/auth/SignIn.jsx'
 import StaffUnlock from '../features/auth/StaffUnlock.jsx'
 import { useSession } from '../shared/session/session.js'
@@ -15,13 +21,23 @@ const StaffWorkspace = lazy(() => import('../features/staff/StaffWorkspace.jsx')
 
 const pages = {
   '/home': { title: 'Home', component: Home },
-  '/report': { title: 'Report a lost item', component: Report },
+  '/report': { component: Report },
+  '/browse': { title: 'Browse found items', component: Browse },
   '/activity': { title: 'My activity', component: Activity },
   '/sign-in': { title: 'Sign in', component: SignIn },
   '/sign-up': { title: 'Create an account', component: AccountEmail },
   '/verify-email': { title: 'Verify your email', component: AccountEmail },
   '/forgot-password': { title: 'Request a password reset', component: AccountEmail },
   '/reset-password': { title: 'Reset your password', component: AccountEmail },
+}
+
+const itemPage = { title: 'Found item', component: ItemDetail }
+const personalPage = { title: 'Personal record', component: PersonalRecord }
+
+function routePage(path) {
+  if (Object.hasOwn(pages, path)) return pages[path]
+  if (isItemDetailPath(path)) return itemPage
+  return isRecordPath(path) ? personalPage : null
 }
 
 const staffPath = (path) => /^\/(desk|setup)(\/|$)/.test(path)
@@ -35,7 +51,7 @@ function followPageLink(event) {
   const link = event.target.closest?.('a[href]')
   if (!link || link.target || link.hasAttribute('download') || link.getAttribute('href').startsWith('#')) return
   const url = new URL(link.href)
-  if (url.origin !== window.location.origin || !(Object.hasOwn(pages, pagePath(url)) || staffPath(pagePath(url)))) return
+  if (url.origin !== window.location.origin || !(routePage(pagePath(url)) || staffPath(pagePath(url)))) return
   event.preventDefault()
   link.closest('dialog[open]')?.close()
   if (url.href !== window.location.href) navigate(url)
@@ -49,9 +65,10 @@ function App() {
   const path = pagePath(url)
   const workspace = staffPath(path) || (path === '/home' && user && user.role !== 'REPORTER')
   const workspacePath = staffPath(path) ? path : user?.role === 'SUPER_ADMIN' ? '/setup' : '/desk'
-  const page = pages[path]
+  const page = routePage(path)
   const Page = page?.component
-  const title = locked ? 'Unlock staff session' : (workspace ? 'Staff workspace' : page?.title ?? 'Page unavailable')
+  const pageTitle = Page === Report ? reportTitle(reportType(url.search)) : page?.title
+  const title = locked ? 'Unlock staff session' : (workspace ? 'Staff workspace' : pageTitle ?? 'Page unavailable')
   const previousSection = useRef(path + url.hash)
 
   useEffect(() => {
@@ -95,7 +112,7 @@ function App() {
         <Suspense fallback={<p role="status">Loading staff workspace…</p>}>
           <StaffWorkspace key={workspacePath + url.search} path={workspacePath} />
         </Suspense>
-      ) : Page ? <Page search={url.search} /> : (
+      ) : Page ? <Page path={path} search={url.search} /> : (
         <header className="page-title">
           <h1>{title}</h1>
           <p><a href="/home">Back to Home</a></p>

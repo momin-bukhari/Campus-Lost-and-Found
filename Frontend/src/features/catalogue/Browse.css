@@ -1,0 +1,135 @@
+.catalogue-filters {
+  display: grid;
+  gap: 0.875rem;
+  margin-top: 1.5rem;
+}
+
+.catalogue-search {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 0.625rem;
+}
+
+.catalogue-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 0.625rem;
+}
+
+.catalogue-filters .field {
+  min-width: 0;
+}
+
+.catalogue-filters .field span {
+  font-weight: 650;
+  font-size: 0.875rem;
+}
+
+.catalogue-filters select {
+  width: 100%;
+}
+
+.catalogue-reset {
+  justify-self: start;
+}
+
+.catalogue-categories,
+.catalogue-pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block: 1.25rem;
+}
+
+.catalogue-categories {
+  border-bottom: 1px solid var(--line);
+}
+
+.catalogue-categories a {
+  padding: 0.625rem 0.75rem;
+  border-bottom: 2px solid transparent;
+  text-decoration: none;
+}
+
+.catalogue-categories a[aria-current] {
+  border-color: var(--teal);
+  font-weight: 700;
+}
+
+.catalogue-total,
+.catalogue-state {
+  margin-block: 1rem;
+  color: var(--muted);
+}
+
+.catalogue-state {
+  display: grid;
+  justify-items: start;
+  gap: 0.625rem;
+}
+
+.catalogue-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: 1rem;
+}
+
+.catalogue-card {
+  min-width: 0;
+  border: 1px solid var(--line);
+  background: var(--white);
+}
+
+.catalogue-photo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  background: var(--mint);
+}
+
+.catalogue-photo img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: cover;
+}
+
+.catalogue-badge {
+  position: absolute;
+  inset: 0.5rem auto auto 0.5rem;
+  max-width: calc(100% - 1rem);
+  padding: 0.25rem 0.5rem;
+  background: var(--white);
+  color: var(--deep);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.catalogue-card-text {
+  display: grid;
+  gap: 0.375rem;
+  padding: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.catalogue-card-text h2 {
+  font-size: 1.2rem;
+}
+
+.catalogue-card-text p:not(.eyebrow) {
+  display: flex;
+  gap: 0.375rem;
+  align-items: center;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.catalogue-card-text h2 a {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}

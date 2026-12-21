@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { navigate } from '../../app/navigation.js'
+import { browseHref } from '../catalogue/catalogueQuery.js'
 import Icon from '../../shared/ui/Icon.jsx'
 import { useSession } from '../../shared/session/session.js'
 import { useApiResource } from '../../shared/api/useApiResource.js'
@@ -35,11 +36,9 @@ function DashboardStats({ activeCount, activeLoading }) {
 }
 
 function CampusSearch() {
-  const [feedback, setFeedback] = useState('')
-
   function searchCampus(event) {
     event.preventDefault()
-    setFeedback('Search could not run because the campus catalogue is disconnected.')
+    navigate(browseHref(new FormData(event.currentTarget)))
   }
 
   return (
@@ -53,13 +52,13 @@ function CampusSearch() {
           <input
             id="campus-query"
             type="search"
+            name="q"
+            maxLength={100}
             placeholder="Try “black wallet” or “calculator”"
             required
-            onInput={() => setFeedback('')}
           />
           <button className="btn" type="submit">Search</button>
         </div>
-        <p className="dashboard-search-feedback" role="status">{feedback || 'Live search is unavailable.'}</p>
       </form>
     </section>
   )
