@@ -1,7 +1,8 @@
+import AuthenticatedPhoto from '../../../shared/photos/AuthenticatedPhoto.jsx'
 import { DeskCommandForm } from '../components/DeskCommand.jsx'
 import { field, useDeskCommand } from '../components/desk-command.js'
 import { Table } from '../components/WorkspaceControls.jsx'
-import { title } from '../workspace-utils.js'
+import { label } from '../audit/audit-labels.js'
 
 export default function BulkVerification({ rows, apiBase, href, onSaved, reload }) {
   const command = useDeskCommand()
@@ -18,8 +19,11 @@ export default function BulkVerification({ rows, apiBase, href, onSaved, reload 
   }}>
     <Table headers={['Select', 'Report', 'Found at', 'Age', 'Hand-in']} rows={rows.map((row) => [
       row.id, <label><input type="checkbox" name="items" value={row.id} aria-label={'Select ' + row.referenceNumber} /></label>,
-      <a href={href + '/items/' + row.id}>{row.referenceNumber}</a>, row.foundLocation?.name,
-      Math.floor(row.ageHours) + ' hours', title(row.handInMethod),
+      <a className="desk-report" href={href + '/items/' + row.id}>
+        {row.photos?.[0] && <span className="desk-thumb"><AuthenticatedPhoto src={row.photos[0].thumbnailUrl} alt="" /></span>}
+        <span>{row.referenceNumber}<small>{row.category?.name ?? 'General'}</small></span>
+      </a>, row.foundLocation?.name,
+      <span className="desk-age" data-band={row.ageBand}>{Math.floor(row.ageHours)}h · {row.ageBand}</span>, row.handInMethod ? label(row.handInMethod) : '—',
     ])} />
     <label>Outcome <select name="outcome"><option value="PRESENT">Present</option>
       <option value="NOT_FOUND">Not found</option></select></label>

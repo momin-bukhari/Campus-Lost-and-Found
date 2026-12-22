@@ -35,6 +35,6 @@ export function Table({ headers, rows }) {
   if (!rows.length) return <p>No records found.</p>
   return <div className="staff-table"><table>
     <thead><tr>{headers.map((heading) => <th key={heading} scope="col">{heading}</th>)}</tr></thead>
-    <tbody>{rows.map(([id, ...cells]) => <tr key={id}>{cells.map((cell, index) => <td key={headers[index]}>{cell ?? '—'}</td>)}</tr>)}</tbody>
+    <tbody>{rows.map(([id, ...cells]) => <tr key={id}>{cells.map((cell, index) => <td key={headers[index]} data-label={headers[index]}>{cell ?? '—'}</td>)}</tr>)}</tbody>
   </table></div>
 }

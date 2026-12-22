@@ -3,7 +3,10 @@ import { useApiResource } from '../../../shared/api/useApiResource.js'
 import AuditPage from '../audit/AuditPage.jsx'
 import RecordDetail from '../records/RecordDetail.jsx'
 import Records from '../records/Records.jsx'
-import { Tabs } from '../components/WorkspaceControls.jsx'
+import { useEffect } from 'react'
+import { navigate } from '../../../app/navigation.js'
+import Icon from '../../../shared/ui/Icon.jsx'
+import { deskSections } from './sections.js'
 import ClaimQueue from './ClaimQueue.jsx'
 import NewHandover from './NewHandover.jsx'
 import ReceiptDetail from './Receipt.jsx'
@@ -24,38 +27,55 @@ export default function Desk({ parts }) {
   const desk = desks.find((row) => row.id === deskId)
   const href = '/desk/' + deskId
   const apiBase = '/desks/' + deskId
+  const singleDesk = desks.length === 1 ? desks[0].id : null
+  const error = campus.error || profile.error
+  const loaded = campus.response || profile.response
+  useEffect(() => {
+    if (!deskId && loaded && singleDesk) navigate('/desk/' + singleDesk, { replace: true })
+  }, [deskId, loaded, singleDesk])
+
+  if (!deskId) return <>
+    <h1>Choose a desk</h1>
+    {error ? <p role="alert">{error}</p> : !loaded || singleDesk ? <p role="status">Opening workspace…</p>
+      : !desks.length ? <p>No desks available.</p>
+      : <div className="desk-picker">{desks.map((row) =>
+        <a key={row.id} href={'/desk/' + row.id}><Icon name="pin" />{row.name}<Icon name="arrow" /></a>)}</div>}
+  </>
+
+  const slug = section === 'lost-requests' ? 'losses' : section ?? ''
+  const heading = deskSections.find(([key]) => key === slug)?.[1] ?? 'Participant'
+  const date = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Asia/Karachi' })
   return <>
-    <h1>{desk?.name ?? 'Desk workspace'}</h1>
-    <Tabs>{desks.map((row) => <a key={row.id} href={'/desk/' + row.id}>{row.name}</a>)}</Tabs>
-    {(campus.error || profile.error) && <p role="alert">{campus.error || profile.error}</p>}
-    {!deskId ? <p>{desks.length ? 'Choose a desk.' : 'No desks available.'}</p> : <>
-      <Tabs>
-        <a href={href}>Overview</a><a href={href + '/dropoffs'}>Drop-offs</a><a href={href + '/items'}>Item register</a>
-        <a href={href + '/losses'}>Lost requests</a><a href={href + '/claims'}>Claims</a><a href={href + '/handovers'}>Handovers</a>
-        <a href={href + '/records'}>Records search</a><a href={href + '/audit'}>Audit</a>
-      </Tabs>
-      {!section && <Dashboard apiBase={apiBase} href={href} />}
-      {section === 'audit' && <AuditPage apiBase={apiBase} />}
-      {section === 'people' && id && <DeskPerson id={id} apiBase={apiBase} href={href} />}
-      {section === 'dropoffs' && <Inventory apiBase={apiBase} href={href} pending />}
-      {section === 'items' && id === 'new' && <DeskIntake apiBase={apiBase} href={href} />}
-      {section === 'items' && !id && <Inventory apiBase={apiBase} href={href} />}
-      {section === 'records' && <Records apiBase={apiBase} href={href} />}
-      {section === 'lost-requests' && !id && <>
-        <p><a href={href + '/losses/new'}>File lost report on behalf</a></p>
-        <Records apiBase={apiBase} href={href} kind={section} />
-      </>}
-      {section === 'lost-requests' && id === 'new' && <DeskLossIntake apiBase={apiBase} href={href} />}
-      {section === 'claims' && <ClaimQueue apiBase={apiBase} href={href} />}
-      {section === 'handovers' && !id && <>
-        <p><a href={href + '/handovers/new'}>Record pickup</a></p>
-        <ClaimQueue apiBase={apiBase} href={href} schedule />
-        <h2>Completed and reversed handovers</h2>
-        <Records apiBase={apiBase} href={href} kind={section} />
-      </>}
-      {section === 'handovers' && id === 'new' && <NewHandover apiBase={apiBase} href={href} />}
-      {section === 'handovers' && id && id !== 'new' && <ReceiptDetail apiBase={apiBase} href={href} id={id} />}
-      {section !== 'handovers' && recordKinds.includes(section) && id && id !== 'new' && <RecordDetail apiBase={apiBase} kind={section} id={id} href={href} />}
+    <header className="desk-heading">
+      <div>
+        <div className="eyebrow">{date}</div>
+        <h1>{section ? heading : 'Desk overview'}</h1>
+        <p>{desk?.name ?? 'Desk workspace'} · {user.name}</p>
+      </div>
+      {!id && <div className="desk-actions">
+        {(!section || slug === 'losses') && <a href={href + '/losses/new'}>File lost report</a>}
+        {(!section || slug === 'items') && <a className="primary" href={href + '/items/new'}><Icon name="plus" size={17} />Register found item</a>}
+        {slug === 'handovers' && <a className="primary" href={href + '/handovers/new'}>Record pickup</a>}
+      </div>}
+    </header>
+    {error && <p role="alert">{error}</p>}
+    {!section && <Dashboard apiBase={apiBase} href={href} />}
+    {section === 'audit' && <AuditPage apiBase={apiBase} />}
+    {section === 'people' && id && <DeskPerson id={id} apiBase={apiBase} href={href} />}
+    {section === 'dropoffs' && <Inventory apiBase={apiBase} href={href} pending />}
+    {section === 'items' && id === 'new' && <DeskIntake apiBase={apiBase} href={href} />}
+    {section === 'items' && !id && <Inventory apiBase={apiBase} href={href} />}
+    {section === 'records' && <Records apiBase={apiBase} href={href} />}
+    {section === 'lost-requests' && !id && <Records apiBase={apiBase} href={href} kind={section} />}
+    {section === 'lost-requests' && id === 'new' && <DeskLossIntake apiBase={apiBase} href={href} />}
+    {section === 'claims' && <ClaimQueue apiBase={apiBase} href={href} />}
+    {section === 'handovers' && !id && <>
+      <ClaimQueue apiBase={apiBase} href={href} schedule />
+      <h2>Completed and reversed handovers</h2>
+      <Records apiBase={apiBase} href={href} kind={section} />
     </>}
+    {section === 'handovers' && id === 'new' && <NewHandover apiBase={apiBase} href={href} />}
+    {section === 'handovers' && id && id !== 'new' && <ReceiptDetail apiBase={apiBase} href={href} id={id} />}
+    {section !== 'handovers' && recordKinds.includes(section) && id && id !== 'new' && <RecordDetail apiBase={apiBase} kind={section} id={id} href={href} />}
   </>
 }

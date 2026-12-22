@@ -1,4 +1,6 @@
 const icons = {
+  inbox: <path d="M3 13 6 5h12l3 8v6H3zM3 13h5l2 3h4l2-3h5" />,
+  handover: <path d="M3 8h17l-4-4m5 12H4l4 4" />,
   home: <path d="m3 11 9-8 9 8M5.5 9.5V21h13V9.5M9.5 21v-7h5v7" />,
   search: <><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4 4" /></>,
   plus: <path d="M12 5v14M5 12h14" />,

@@ -18,7 +18,6 @@ export default function Inventory({ apiBase, href, pending }) {
     ...(cursors.length ? { cursor: cursors.at(-1) } : {}),
   })
   return <>
-    {!pending && <p><a href={href + '/items/new'}>Register found item</a></p>}
     <QueryForm fields={pending ? [['age', 'Age', ['NEW', 'WARNING', 'URGENT']]] : [['tag', 'Physical tag'], ['reference', 'Found report reference'], ['status', 'Status',
         ['HELD_AT_DESK', 'PENDING_DESK', 'IN_PLACE', 'GONE', 'NOT_FOUND_AT_DESK', 'COLLECTED', 'WITHDRAWN']]]}
       initial={pending ? {} : { status: 'HELD_AT_DESK' }} onSearch={(values) => {

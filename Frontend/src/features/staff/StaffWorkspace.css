@@ -21,9 +21,6 @@
 .staff-counters { display: flex; flex-wrap: wrap; gap: .75rem; margin: 0; }
 .staff-counters > div { padding: .65rem .85rem; border: 1px solid #c8ddd6; border-radius: .5rem; background: #fff; }
 .staff-counters dd { margin: .25rem 0 0; font-size: 1.35rem; font-weight: 700; }
-.staff-chart { display: grid; grid-template-columns: repeat(auto-fit, minmax(2.2rem, 1fr)); gap: .5rem; }
-.staff-chart > div { display: grid; text-align: center; }
-.staff-chart meter { width: 100%; }
 .staff-tag { font-size: 1.5rem; font-weight: 700; }
 @media print {
   .shell .sidebar, .shell .topbar, .shell .mobile-nav, .staff-tabs, .staff-controls, .staff-form, .staff-print-control { display: none !important; }

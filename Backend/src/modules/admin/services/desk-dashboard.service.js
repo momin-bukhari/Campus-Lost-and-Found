@@ -1,6 +1,6 @@
 import { prisma } from "../../../config/prisma.js";
 import { ageFilter, pendingAtDeskWhere } from "../../found-items/services/pending-items.service.js";
-import { DAY_MS } from "../../found-items/data/found-item.data.js";
+import { DAY_MS, foundItemInclude, foundPhotos } from "../../found-items/data/found-item.data.js";
 import { operationsScope } from "../data/operations.scope.js";
 import { itemCard, items, latest, readOptions } from "../data/records.data.js";
 import { auditHistory, auditWhere } from "./audit.service.js";
@@ -22,7 +22,9 @@ export function deskDashboard(user, deskId) {
       tx.foundItem.count({ where: queue }),
       tx.foundItem.count({ where: { ...queue, createdAt: ageFilter("WARNING", now, settings) } }),
       tx.foundItem.count({ where: { ...queue, createdAt: ageFilter("URGENT", now, settings) } }),
-      tx.foundItem.findMany({ where: queue, select: items, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: 5 }),
+      tx.foundItem.findMany({ where: queue, select: {
+        ...items, safeDisplayText: true, photos: { ...foundItemInclude.photos, take: 1 },
+      }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: 5 }),
       tx.foundItem.count({ where: held }),
       tx.claim.groupBy({ by: ["foundItemId"], where: activeClaim, _count: { _all: true } }),
       tx.lostRequest.count({ where: { AND: [scope.losses, { createdAt: { gte: today, lte: now } }] } }),
@@ -43,7 +45,10 @@ export function deskDashboard(user, deskId) {
         activeClaims: claimsByItem.reduce((total, row) => total + row._count._all, 0),
         contested: claimsByItem.filter((row) => row._count._all > 1).length },
       oldestPendingHours: preview.length ? (now - preview[0].createdAt) / 3_600_000 : null,
-      pendingPreview: preview.map(itemCard), outcomes, hourly, recent: await auditHistory(tx, scope, deskId, recent),
+      pendingPreview: preview.map(({ photos, ...row }) => ({
+        ...itemCard(row), photos: foundPhotos(photos, deskId),
+      })),
+      outcomes, hourly, recent: await auditHistory(tx, scope, deskId, recent),
     };
   }, readOptions);
 }
