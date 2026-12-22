@@ -33,7 +33,7 @@ export default function RecordDetail({ apiBase, kind, id, href }) {
         {row.filedAtDesk && <p><a href={'/desk/' + row.filedAtDesk.id}>Filing desk · {row.filedAtDesk.name}</a></p>}
         {row.servedDesks?.map((desk) => <p key={desk.id}><a href={'/desk/' + desk.id}>{desk.name}</a></p>)}
       </div>
-      {!campus && kind === 'items' && <section>
+      {kind === 'items' && <section>
         <h3>Item photos</h3>
         <RecordPhotos photos={row.photos} />
         {row.verificationHistory?.length > 0 && <ul aria-label="Verification history">
@@ -41,7 +41,7 @@ export default function RecordDetail({ apiBase, kind, id, href }) {
             {title(entry.action.split('.').at(-1))} · {formatDate(entry.createdAt)}
           </li>)}
         </ul>}
-        {row.status === 'PENDING_DESK' && <VerifyDropoff endpoint={endpoint} row={row} reload={reload} />}
+        {!campus && row.status === 'PENDING_DESK' && <VerifyDropoff endpoint={endpoint} row={row} reload={reload} />}
       </section>}
       {!campus && kind === 'items' && <DeskItemActions row={row} apiBase={apiBase} href={href}
         endpoint={endpoint} onSaved={onSaved} reload={reload} />}
