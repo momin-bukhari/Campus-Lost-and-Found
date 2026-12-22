@@ -98,7 +98,7 @@ process.on("message", async ({ photos, labels }) => {
       // The pinned joint CLIP graph scales cosine similarities by exp(logit_scale) = 100.
       const scores = softmax(vectors.map((vector) => 100 * cos_sim(image_embeds.data, vector)));
       for (const [index, label] of labels.entries()) {
-        if (!best || scores[index] > best.score) best = { score: scores[index], label };
+        if (!best || scores[index] > best.score) best = { score: scores[index], label, scores: scores.slice(0, labels.length) };
       }
     }
     if (!best) throw new Error("No category score was returned.");

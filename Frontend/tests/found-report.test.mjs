@@ -61,3 +61,13 @@ test('photo details follow the current upload and preserve manual edits, includi
   assert.deepEqual(withPhotoSuggestion({}, { ...suggestion, status: 'uncertain' }, categories), {})
   assert.deepEqual(withPhotoSuggestion({}, suggestion, []), {})
 })
+
+test('low scores need explicit approval and keep the reporter’s description', () => {
+  const categories = [{ id: 'bags' }]
+  const suggestion = { status: 'uncertain', categoryId: 'bags', description: 'Backpack' }
+  const manual = { description: 'Brown leather backpack' }
+  assert.deepEqual(withPhotoSuggestion(manual, suggestion, categories), manual)
+  assert.deepEqual(withPhotoSuggestion(manual, suggestion, categories, true), { ...manual, categoryId: 'bags' })
+  assert.equal(withPhotoSuggestion({}, suggestion, categories, true).description, 'Backpack')
+  assert.deepEqual(withPhotoSuggestion({}, suggestion, [], true), {})
+})

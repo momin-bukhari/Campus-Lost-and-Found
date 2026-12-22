@@ -47,9 +47,11 @@ export default function ReportWizard({ type, sourceItem }) {
   const focusHeading = useRef(false)
   const isReview = step === steps.length - 1
   const { categories = [], schools = [], locations = [], desks = [] } = reference ?? {}
-  const suggestion = usePhotoSuggestion(uploads.photos[0]?.staged?.handle, step === 1 && !receipt)
+  const photoHandle = uploads.photos[0]?.staged?.handle
+  const suggestion = usePhotoSuggestion(photoHandle, step === 1 && !receipt)
+  const accepted = Boolean(photoHandle && drafts[type].acceptedPhoto === photoHandle)
   const suggestedName = categories.find(({ id }) => id === suggestion?.categoryId)?.name
-  const draft = { categoryId: '', description: '', ...withPhotoSuggestion(drafts[type], suggestion, categories) }
+  const draft = { categoryId: '', description: '', ...withPhotoSuggestion(drafts[type], suggestion, categories, accepted) }
   const missingOptions = found ? !locations.length : !categories.length || (!schools.length && !locations.length)
   const noOptions = found ? step === 2 && !locations.length
     : (step === 1 && !categories.length) || (step === 2 && !schools.length && !locations.length)
@@ -114,6 +116,14 @@ export default function ReportWizard({ type, sourceItem }) {
   function updateField(event) {
     const { name, value } = event.target
     setDrafts((previous) => ({ ...previous, [type]: { ...previous[type], [name]: value } }))
+  }
+
+  function acceptSuggestion() {
+    setDrafts((previous) => {
+      const next = { ...previous[type], acceptedPhoto: photoHandle }
+      delete next.categoryId
+      return { ...previous, [type]: next }
+    })
   }
 
   async function handleSubmit(event) {
@@ -210,9 +220,18 @@ export default function ReportWizard({ type, sourceItem }) {
                 {!suggestion ? 'Add a photo for category and description suggestions.'
                   : suggestion.status === 'pending' ? 'Checking the first photo… You can also enter details manually.'
                   : suggestion.status === 'unavailable' || !suggestedName ? 'Photo suggestions are unavailable. Enter details manually.'
-                  : suggestion.status === 'uncertain' ? 'The photo was unclear. Please choose the category yourself.'
-                  : <>First photo suggests <strong>{suggestedName}</strong> ({Math.round(suggestion.score * 100)}% model score).
-                    {' '}Review the category and description before continuing.</>}
+                  : !suggestion.description && suggestedName.trim().toLowerCase() === 'other'
+                    ? 'No specific category matched. Choose a category below.'
+                  : <>
+                    First photo suggests <strong>{suggestedName}</strong>
+                    {suggestion.description && suggestion.description !== suggestedName && <> ({suggestion.description})</>}
+                    {' '}with a category score of {Math.round(suggestion.score * 100)}%.{' '}
+                    {suggestion.status === 'uncertain' && !accepted
+                      ? <>Low confidence. Choose a category below or{' '}
+                        <button type="button" className="text-button" onClick={acceptSuggestion}>Use suggestion</button>
+                      </>
+                      : 'Review the category and description before continuing.'}
+                  </>}
               </p>
               {found ? <>
                 <div className="field">

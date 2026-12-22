@@ -22,7 +22,7 @@ export async function requestSuggestion(db, uploaderId, handle) {
 
 // Use concrete object names for broad campus categories. Explicit category names take priority.
 const objects = new Map([
-  ["electronics", ["Mobile phone", "Laptop", "Tablet", "Calculator", "Charger", "Headphones", "Earbuds", "USB drive", "Charging cable"]],
+  ["electronics", ["Mobile phone", "Laptop", "Tablet", "Calculator", "Charger", "Headphones", "Earbuds", "USB drive", "Charging cable", "Computer", "Computer keyboard", "Computer mouse"]],
   ["bags & backpacks", ["Backpack", "Handbag", "Tote bag", "Laptop bag"]],
   ["books & documents", ["Book", "Notebook", "Document", "Folder"]],
   ["clothing", ["Jacket", "Sweater", "Scarf", "Shirt", "Cap"]],
@@ -48,11 +48,25 @@ export async function suggestDetails({ db, store, classify, handle, now }) {
       if (!labels.has(item.toLowerCase())) candidates.set(item, category);
     }
   }
-  const { label, score, model } = await classify(photos, [...candidates.keys()]);
+  const names = [...candidates.keys()];
+  const { label, score, model, scores } = await classify(photos, names);
+  if (!candidates.has(label) || !Number.isFinite(score) || score < 0 || score > 1) return null;
+
+  // CLIP divides probability across mutually exclusive prompts. Sum the evidence
+  // for each category, leaving the out-of-catalogue probability unassigned.
   const category = candidates.get(label);
-  if (!category || !Number.isFinite(score) || score < 0 || score > 1) return null;
-  const confident = score >= confidenceThreshold && label.toLowerCase() !== "other";
-  return { categoryId: category.id, score, confident, model, description: confident ? label : "" };
+  let categoryScore = score;
+  if (scores) {
+    if (scores.length !== names.length || scores.some((value) => !Number.isFinite(value) || value < 0 || value > 1)) return null;
+    const total = scores.reduce((sum, value, index) =>
+      candidates.get(names[index]).id === category.id ? sum + value : sum, 0);
+    categoryScore = Math.min(1, total);
+  }
+  const other = category.name.trim().toLowerCase() === "other";
+  const confident = !other && categoryScore >= confidenceThreshold;
+  // Avoid guessing a specific item when many labels share the category score.
+  const description = score >= categoryScore / 3 ? label : category.name;
+  return { categoryId: category.id, score: categoryScore, confident, model, description: other ? "" : description };
 }
 
 export async function reviewedCategory(tx, categoryId, handle) {

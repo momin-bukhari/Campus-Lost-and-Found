@@ -33,8 +33,9 @@ export function foundItemInput(draft, photoHandles) {
   }
 }
 
-export function withPhotoSuggestion(draft, suggestion, categories) {
-  if (suggestion?.status !== 'ready' || !categories.some(({ id }) => id === suggestion.categoryId)) return draft
+export function withPhotoSuggestion(draft, suggestion, categories, accepted = false) {
+  const apply = suggestion?.status === 'ready' || (accepted && suggestion?.status === 'uncertain')
+  if (!apply || !categories.some(({ id }) => id === suggestion.categoryId)) return draft
   return {
     ...draft,
     categoryId: draft.categoryId ?? suggestion.categoryId,
