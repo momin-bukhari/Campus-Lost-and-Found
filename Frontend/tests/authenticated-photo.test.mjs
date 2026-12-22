@@ -40,3 +40,15 @@ test('ignores a stale photo response even if it resolves after cancellation', as
     { name: 'AbortError' },
   )
 })
+
+test('preserves a single desk UUID only on private photo URLs', () => {
+  const scope = '&deskId=10000000-0000-4000-8000-000000000003'
+  for (const size of ['thumb', 'full']) {
+    const route = '/photos/' + photo + '?size=' + size
+    assert.equal(photoRequestPath('/api/v1' + route + scope), route + scope)
+    for (const suffix of ['&deskId=', '&deskId=invalid', scope + scope, scope + '&token=x', scope + '#fragment']) {
+      assert.equal(photoRequestPath('/api/v1' + route + suffix), null)
+    }
+  }
+  assert.equal(photoRequestPath('/api/v1' + path + scope), null)
+})
