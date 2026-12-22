@@ -89,7 +89,7 @@ The HTTP client lives in [shared/api](src/shared/api/api.js).
 - **Home and Browse** show reporter counts, recent finds, search and filters, item detail, sightings, and private claims.
 - **Report and My Activity** cover lost and found records, private photo uploads, personal history, eligible changes, and claim withdrawal.
 - **Matches and Notifications** show suggestions with reasons, dismissals, unread updates, and read controls.
-- **Account entry** includes sign-in, sign-up, email verification and resend, password reset, and staff unlock.
+- **Account entry** includes sign-in, immediate sign-up, password changes, and staff unlock.
 - **Desk workspace** provides intake, drop-off verification, inventory and custody changes, lost reports filed on behalf, grouped claim review, pickup and receipt management, scoped records, audit, and exports.
 - **Campus setup** covers desks and reference data, policies, account access and flags, campus records, and audit.
 

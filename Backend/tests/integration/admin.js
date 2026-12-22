@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { after, before, describe, it } from "node:test";
-import { URLSearchParams } from "node:url";
 import { requireIntegrationDatabase, seedIntegrationFixtures } from "./fixtures.js";
 
 describe("desk and campus administration with PostgreSQL", () => {
@@ -50,29 +49,14 @@ describe("desk and campus administration with PostgreSQL", () => {
     return (await expect("/auth/login", null, 200, "POST", { email, password })).accessToken;
   }
 
-  it("configures a shared desk, delivers a single-use invitation and revokes existing access on reassignment", async () => {
+  it("configures a shared desk, creates an operator and revokes existing access on reassignment", async () => {
     const desk = await expect("/super/reference/desks", admin, 201, "POST", {
       name: "Setup integration desk", locationId: fixtures.lossLocation.id, serviceLocationIds: [fixtures.sharedDesk.locationId],
     });
     assert.deepEqual(desk.servedLocations.map(({ locationId }) => locationId), [fixtures.sharedDesk.locationId]);
     const email = `operator-${randomUUID()}@example.test`;
-    const invited = await expect("/super/operators", admin, 201, "POST", { name: "Invited operator", email, deskIds: [desk.id] });
+    const invited = await expect("/super/operators", admin, 201, "POST", { name: "Invited operator", email, password: fixtures.password, deskIds: [desk.id] });
     assert.equal(invited.emailVerifiedAt, null);
-    const job = await db.outboxJob.findFirstOrThrow({ where: { kind: "EMAIL_OPERATOR_INVITE", payload: { path: ["to"], equals: email } } });
-    const { createAuthEmailWorker } = await import("../../src/jobs/auth-email-outbox.js");
-    let link;
-    const worker = createAuthEmailWorker({
-      db, appOrigin: "https://foundry.example.test", sendEmail: async ({ to, text }) => {
-        if (to === email) link = new URL(text.split("\n").find((line) => line.startsWith("https://")));
-        return { id: "provider-id" };
-      },
-    });
-    for (let index = 0; !link && index < 100; index++) await worker();
-    assert.equal(link?.pathname, "/reset-password");
-    assert.equal((await db.outboxJob.findUnique({ where: { id: job.id } })).payload.token, undefined);
-    const input = { token: new URLSearchParams(link.hash.slice(1)).get("token"), password: fixtures.password };
-    await expect("/auth/reset", null, 200, "POST", input);
-    await expect("/auth/reset", null, 400, "POST", input);
     const token = await login(email);
     await expect(`/desks/${desk.id}/dashboard`, token, 200);
     await expect("/super/settings", token, 403);
@@ -83,10 +67,13 @@ describe("desk and campus administration with PostgreSQL", () => {
     await expect(`/desks/${fixtures.otherDesk.id}/dashboard`, nextSession, 200);
     await expect(`/super/users/${invited.id}/status`, admin, 200, "PATCH", { status: "RESTRICTED", reason: "Test restrictions" });
     await expect("/me", nextSession, 401);
-    await expect(`/super/users/${invited.id}/send-reset`, admin, 202, "POST");
-    link = undefined;
-    for (let index = 0; !link && index < 100; index++) await worker();
-    assert.equal(link?.pathname, "/reset-password");
+    const resetPath = `/super/users/${invited.id}/password`;
+    const replacement = { password: randomUUID() };
+    const beforeReset = await login(email);
+    await expect(resetPath, reporter, 403, "POST", replacement);
+    await expect(resetPath, admin, 200, "POST", replacement);
+    await expect("/me", beforeReset, 401);
+    await login(email, replacement.password);
     await expect(`/super/reference/desks/${desk.id}`, admin, 200, "PATCH", { isActive: false });
   });
 

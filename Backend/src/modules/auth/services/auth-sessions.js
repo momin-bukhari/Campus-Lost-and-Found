@@ -56,11 +56,6 @@ export function createSessionWorkflows({ db, now, secret, passwordHasher }) {
         await audit(db, { subjectId: user.id, action: "auth.login.disabled" });
         throw new AppError(403, "ACCOUNT_DISABLED", "This account is disabled.");
       }
-      if (!user.emailVerifiedAt) {
-        await audit(db, { subjectId: user.id, action: "auth.login.unverified" });
-        throw new AppError(403, "EMAIL_NOT_VERIFIED", "Verify your email before signing in.");
-      }
-
       const familyId = randomUUID();
       const refreshToken = generateOpaqueToken(input.rememberMe);
       const expiresAt = new Date(current.getTime() + SESSION_MS);
@@ -115,7 +110,6 @@ export function createSessionWorkflows({ db, now, secret, passwordHasher }) {
           await tx.refreshToken.update({ where: { id: row.id }, data: { revokedAt: current } });
           return { error: "SESSION_EXPIRED" };
         }
-        if (!row.user.emailVerifiedAt) throw new AppError(403, "EMAIL_NOT_VERIFIED", "Verify your email before continuing.");
 
         const idle = current.getTime() - row.family.lastActivityAt.getTime();
         const locked = isStaff && (row.family.lockedAt || idle >= STAFF_IDLE_MS);
@@ -240,7 +234,7 @@ export function createSessionWorkflows({ db, now, secret, passwordHasher }) {
         }),
       ]);
       const current = now();
-      if (!user || user.status === "DISABLED" || !user.emailVerifiedAt || user.authVersion !== claims.av || !family || !activeRefresh) {
+      if (!user || user.status === "DISABLED" || user.authVersion !== claims.av || !family || !activeRefresh) {
         throw new AppError(401, "SESSION_INVALID", "Your session is no longer valid. Please sign in again.");
       }
       const isStaff = user.role !== "REPORTER";

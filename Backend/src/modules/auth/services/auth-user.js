@@ -20,3 +20,8 @@ export function audit(tx, { actorId = null, subjectId, action, details = {} }) {
     },
   });
 }
+
+export async function revokeSessions(tx, userId, now, changes = {}) {
+  await tx.user.update({ where: { id: userId }, data: { ...changes, authVersion: { increment: 1 } } });
+  await tx.refreshToken.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: now } });
+}

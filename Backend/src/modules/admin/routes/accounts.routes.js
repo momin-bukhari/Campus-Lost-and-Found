@@ -1,12 +1,11 @@
 import { Router } from "express";
-import { randomBytes } from "node:crypto";
 import argon2 from "argon2";
 import { z } from "zod";
 import { prisma } from "../../../config/prisma.js";
 import { requireActive } from "../../../middleware/auth.js";
 import { validate } from "../../../middleware/validate.js";
-import { queuePasswordLink, revokeSessions } from "../../auth/services/account-email.js";
-import { emailSchema } from "../../auth/validation/auth.validation.js";
+import { revokeSessions } from "../../auth/services/auth-user.js";
+import { email, password } from "../../auth/validation/auth.validation.js";
 import { audit, change, conflict, idParams, invalid, missing, page, reason, send, uuid } from "../admin.shared.js";
 
 const router = Router();
@@ -46,7 +45,7 @@ router.get("/users", validate(z.object({
   flagged: z.enum(["true", "false"]).optional(),
 }), "query"), send(({ validatedQuery: { q, role, status, flagged, limit, offset } }) => prisma.user.findMany({
   where: {
-    role, status, OR: q ? ["name", "email"].map((field) => ({ [field]: { contains: q, mode: "insensitive" } })) : undefined,
+    role, status, OR: q ? [{ name: { contains: q, mode: "insensitive" } }, { email: q.toLowerCase() }] : undefined,
     flagsReceived: flagged ? { [flagged === "true" ? "some" : "none"]: { resolvedAt: null } } : undefined,
   },
   orderBy: [{ name: "asc" }, { id: "asc" }], take: limit, skip: offset, select: accountSelect,
@@ -63,16 +62,15 @@ router.get("/users/:id", validate(idParams, "params"), send(async ({ params: { i
 }));
 
 router.post("/operators", requireActive, validate(desks.extend({
-  ...emailSchema.shape, name: z.string().trim().min(2).max(80),
-})), send(({ user: staff, body: { name, email, deskIds } }) => change(async (tx) => {
+  email, password, name: z.string().trim().min(2).max(80),
+})), send(({ user: staff, body: { name, email, password, deskIds } }) => change(async (tx) => {
   const now = new Date();
   const user = await tx.user.create({
-    data: { name, email, role: "DESK_OPERATOR", passwordHash: await argon2.hash(randomBytes(32)) },
+    data: { name, email, role: "DESK_OPERATOR", passwordHash: await argon2.hash(password, { type: argon2.argon2id }) },
     select: accountSelect,
   });
   await setDesks(tx, staff, user.id, deskIds, now);
-  await queuePasswordLink(tx, user, now, true);
-  await audit(tx, staff, "admin.operator.invite", "USER", user.id, {});
+  await audit(tx, staff, "admin.operator.create", "USER", user.id, {});
   return user;
 }), 201));
 
@@ -89,26 +87,28 @@ router.patch("/users/:id/status", requireActive, validate(idParams, "params"),
     const user = await getAccount(tx, req.params.id);
     const { status, reason } = req.body;
     if (user.status === status) return user;
-    if (user.role === "SUPER_ADMIN" && user.status === "ACTIVE" && user.emailVerifiedAt
-      && await tx.user.count({ where: { role: "SUPER_ADMIN", status: "ACTIVE", emailVerifiedAt: { not: null } } }) === 1) {
+    if (user.role === "SUPER_ADMIN" && user.status === "ACTIVE"
+      && await tx.user.count({ where: { role: "SUPER_ADMIN", status: "ACTIVE" } }) === 1) {
       throw conflict("Keep at least one active superadmin.");
     }
     const now = new Date();
     await revokeSessions(tx, user.id, now, { status });
-    if (status === "DISABLED") {
-      await tx.accountToken.updateMany({ where: { userId: user.id, usedAt: null, expiresAt: { gt: now } }, data: { usedAt: now } });
-    }
     await audit(tx, req.user, "admin.user.status", "USER", user.id, { before: user.status, after: status, reason });
     return { ...user, status };
   })));
 
-router.post("/users/:id/send-reset", requireActive, validate(idParams, "params"), send((req) => change(async (tx) => {
-  const user = await getAccount(tx, req.params.id);
-  if (user.status === "DISABLED") throw conflict("Restore the account before sending a password link.");
-  const invite = user.role === "DESK_OPERATOR" && !user.emailVerifiedAt;
-  await queuePasswordLink(tx, user, new Date(), invite);
-  await audit(tx, req.user, "admin.user.send_reset", "USER", user.id, {});
-  return { accepted: true };
-}), 202));
+router.post("/users/:id/password", requireActive, validate(idParams, "params"),
+  validate(z.object({ password }).strict()), send(async (req) => {
+    const passwordHash = await argon2.hash(req.body.password, { type: argon2.argon2id });
+    return change(async (tx) => {
+      const user = await getAccount(tx, req.params.id);
+      if (user.role === "SUPER_ADMIN" || user.status === "DISABLED") {
+        throw conflict("Select an enabled reporter or desk operator.");
+      }
+      await revokeSessions(tx, user.id, new Date(), { passwordHash });
+      await audit(tx, req.user, "admin.user.reset_password", "USER", user.id, {});
+      return { reset: true };
+    });
+  }));
 
 export default router;

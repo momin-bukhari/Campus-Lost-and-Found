@@ -49,7 +49,14 @@ export DATABASE_URL="postgresql://foundry:$password@127.0.0.1:$port/$database?sc
 export DIRECT_URL="$DATABASE_URL"
 JWT_SECRET=$(node -p 'require("node:crypto").randomBytes(32).toString("hex")')
 export JWT_SECRET
+export EMAIL_ENCRYPTION_KEY=$(openssl rand -hex 32)
 
 npm run db:generate
 npm run db:migrate
-node --test --test-concurrency=1 tests/integration/lost-requests.js tests/integration/auth-email.js tests/integration/uploads.js tests/integration/matching-activity.js tests/integration/classification.js tests/integration/admin.js
+# Keep rate limits and worker queues local to each suite.
+for suite in lost-requests auth-email uploads matching-activity classification admin; do
+  suite_db="foundry_integration_$(openssl rand -hex 8)"
+  "$engine" exec "$container" createdb -U foundry -T "$database" "$suite_db"
+  suite_url="postgresql://foundry:$password@127.0.0.1:$port/$suite_db?schema=campus"
+  DATABASE_URL="$suite_url" DIRECT_URL="$suite_url" node --test "tests/integration/$suite.js"
+done

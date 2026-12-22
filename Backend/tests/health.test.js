@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
-import app from "../src/app.js";
+process.env.EMAIL_ENCRYPTION_KEY = "ab".repeat(32);
+const { default: app } = await import("../src/app.js");
 
 describe("GET /health", () => {
   let server;

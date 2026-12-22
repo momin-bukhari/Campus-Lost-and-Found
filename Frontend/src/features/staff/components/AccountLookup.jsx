@@ -24,6 +24,6 @@ export default function AccountLookup({ apiBase, purpose, account, onAccount }) 
     }}>
       <label>Reporter email <input name="email" type="email" maxLength={254} required /></label>
     </Form>
-    {searched && <p role="status">{account ? 'Selected account: ' + account.name : 'No available verified account found.'}</p>}
+    {searched && <p role="status">{account ? 'Selected account: ' + account.name : 'No available account found.'}</p>}
   </div>
 }

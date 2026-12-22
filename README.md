@@ -11,7 +11,7 @@ CS344 semester project for the NUST campus. Foundry is a campus lost-and-found a
 
 The backend currently implements:
 
-- Reporter authentication and account verification (signup, email verification and password reset tokens, login, refresh rotation, logout, password changes, staff unlock and `GET /me`).
+- Reporter authentication (immediate signup, login, refresh rotation, logout, password changes, staff unlock and `GET /me`).
 - Lost-request creation and management (reporter create, list, detail, edit, close, extend and reopen; scoped desk and superadmin reads).
 - Authenticated image staging/upload, private photo storage and parent-scoped photo access control.
 - Reporter found-item filing and history (in-place finds and pending drop-offs, own list/detail).
@@ -22,7 +22,7 @@ The backend currently implements:
 - Catalogue search, match suggestions, reporter activity and inbox notifications.
 - Reporter claims, grouped desk review, pickup queues, handovers, receipts, corrections and reversals.
 - Desk-scoped authorization and exact-email account lookup for filing and pickup.
-- Email outbox and worker infrastructure for account verification, operator invitations and password reset messages.
+- Optional email delivery for operational notifications.
 - Campus administration, desk dashboards, scoped record and participant search, audit history and CSV exports.
 
 ## Staff setup
@@ -36,7 +36,7 @@ printf '%s\n' "$foundry_bootstrap_password" | npm run db:bootstrap-superadmin --
 unset foundry_bootstrap_password
 ```
 
-Sign in and open `/setup` to configure school and location labels, desk pickup and service coverage, and campus policies. Use **Accounts** to invite an operator and assign desks. Run the email worker to deliver the one-time setup link. After the operator sets a password, they can sign in and select a desk in `/desk`. Assignment changes invalidate the operator’s existing sessions.
+Sign in and open `/setup` to configure school and location labels, desk pickup and service coverage, and campus policies. Use **Accounts** to create an operator with an initial password and assign desks. A superadmin can reset an enabled reporter or operator password after confirming identity in person. Password resets and assignment changes invalidate the affected account’s existing sessions.
 
 The desk workspace provides tag lookup, record and participant search, flags, printable records and scoped audit history. Pending, handover and audit views export filtered CSV. Campus setup provides campus-wide search, audit and flag resolution.
 
@@ -45,7 +45,7 @@ The desk workspace provides tag lookup, record and participant search, flags, pr
 The [MVP implementation plan](Backend/MVP-IMPLEMENTATION-PLAN.md) tracks the remaining end-to-end acceptance and release checks.
 
 - Complete the browser acceptance walkthrough for competing claims, receipt correction, and scope across multiple desks.
-- Verify account verification, reset, invitation, and operational emails with a real test mailbox.
+- Verify operational emails with a real test mailbox.
 - Verify workers, backups, and the same-origin HTTPS deployment in staging.
 
 Embedding-based image similarity and editable email templates are deferred.
@@ -62,11 +62,12 @@ Use the existing credentials from the Git-ignored `Backend/.env` in Render's env
 | --- | --- |
 | `DATABASE_URL` | Supabase PostgreSQL connection string with `schema=campus` and `sslmode=require`. |
 | `DIRECT_URL` | Supabase session pooler on port 5432 or a reachable direct connection for migrations, with the same schema and SSL settings. The session pooler works for both URLs. |
+| `EMAIL_ENCRYPTION_KEY` | Generate once per database with `openssl rand -hex 32`. Back up separately and share with all backend processes that access that database. |
 | `JWT_SECRET` | The existing backend signing secret. |
 | `APP_ORIGIN` | The exact public Vercel HTTPS origin, such as `https://your-project.vercel.app`. Use the domain users will visit. |
 | `SUPABASE_URL`, `SUPABASE_STORAGE_BUCKET`, `SUPABASE_SECRET_KEY` | Supabase project URL, private photo bucket name, and server-side secret key. This keeps uploads available across Render redeploys. |
 
-Use the service URL to verify `https://<render-service>.onrender.com/health`, then follow [staff setup](#staff-setup) against the deployed database. For signup verification, password reset, and staff invitations, run `npm run worker:email` as a Render background worker with root `Backend`, build command `npm ci --include=dev && npm run db:generate`, the same database URLs, `JWT_SECRET` and `APP_ORIGIN`, plus `NODE_ENV=production`, `MAIL_FROM` and `RESEND_API_KEY`. Use `npm run worker:uploads` for separate upload cleanup. Photo classification runs inside the web service by default.
+Use the service URL to verify `https://<render-service>.onrender.com/health`, then follow [staff setup](#staff-setup) against the deployed database. Use `npm run worker:uploads` for separate upload cleanup. Photo classification runs inside the web service by default.
 
 ### Vercel frontend
 
@@ -100,6 +101,7 @@ PORT=3000
 DATABASE_URL=${foundry_db_url}
 DIRECT_URL=${foundry_db_url}
 JWT_SECRET=$(openssl rand -hex 32)
+EMAIL_ENCRYPTION_KEY=$(openssl rand -hex 32)
 DEV_REPORTER_PASSWORD=$(openssl rand -hex 18)
 DEV_STAFF_PASSWORD=$(openssl rand -hex 18)
 APP_ORIGIN=http://localhost:5173
@@ -120,7 +122,7 @@ EOF_BACKEND
 
 On later runs, start the container if needed with `podman start campus-lost-found-postgres`. Check readiness with `podman exec campus-lost-found-postgres pg_isready -U foundry -d campus_lost_found`.
 
-For an existing local PostgreSQL instance, copy `Backend/.env.example` to `Backend/.env.local`. Point both database URLs to a dedicated loopback database and include `?schema=campus`. Generate a new `JWT_SECRET` with `openssl rand -hex 32` and set both demo passwords to 12–128 characters. Leave the three Supabase settings blank to use local storage.
+For an existing local PostgreSQL instance, copy `Backend/.env.example` to `Backend/.env.local`. Point both database URLs to a dedicated loopback database and include `?schema=campus`. Generate separate values for `JWT_SECRET` and `EMAIL_ENCRYPTION_KEY` with `openssl rand -hex 32` and set both demo passwords to 12–128 characters. Leave the three Supabase settings blank to use local storage.
 
 ### 2. Start the API and frontend
 
@@ -160,13 +162,21 @@ Use **Student** for the reporter and **Desk administrator** for staff. You can r
 3. As the operator, open the desk's **Drop-offs** queue, open the found report, and record a verification. Confirm the item appears in **Item register** with a physical tag. Use **Handovers** to record a walk-in pickup and view the receipt.
 4. As the superadmin, open **Campus setup** and review the seeded desk. With the reporter or operator account, `/setup` should show **Access denied**.
 
-The demo accounts work on the local database. Set up real staff access through the [bootstrap and invitation flow](#staff-setup) when you deploy.
+The demo accounts work on the local database. Set up real staff access through the [staff account setup](#staff-setup) when you deploy.
 
-## Account email
+## Email storage and migration
+
+Set `EMAIL_ENCRYPTION_KEY` before deploying. Back up the database and pause older API and worker versions during the first upgrade. Run `npm run db:migrate` from Backend (included in the Render build). It retires pending auth links and encrypts existing account addresses, report contacts, match recipients and saved command response fields. The migration can be rerun with the same key. Changing or losing this key prevents access to existing encrypted addresses.
+
+The Prisma client uses deterministic AES-SIV encryption. Equal normalized addresses in the same field have equal ciphertext, enabling unique constraints and exact lookup. Staff search accepts partial names and complete email addresses. Free text and historical backups are outside field encryption. Existing reporters can sign in with their original passwords. For a previously invited operator who never set a password, use the superadmin reset form.
+
+## Optional notification email
+
+Signup and login use the database directly. Run `npm run worker:email` alongside the API for match processing, operational notifications and scheduled checks. Account email delivery is limited to previously verified addresses. New accounts use the in-app inbox.
 
 Use a verified sending domain and a Resend API key with sending access. Set `RESEND_API_KEY`, `MAIL_FROM` (for example, `Foundry <notifications@example.edu>`), and `APP_ORIGIN` in `Backend/.env`. Use the URL where recipients open Foundry, such as `http://localhost:5173` for a local browser or the site's HTTPS origin in staging. Keep the sender and origin consistent across worker instances so a retry sends the same request. [Resend sending setup](https://resend.com/docs/api-reference/emails/send-email)
 
-Start `npm run worker:email` from `Backend/` alongside the API. The worker processes queued account verification and password reset emails, live match notification jobs, finder outcome emails, and lost-request reminders. It checks loss deadlines and pending drop-off age daily and reports live listing counts hourly. To check real delivery, create an account using a test mailbox, open the verification email, confirm in the browser, and sign in. Then use **Forgot password?**, open that email, set a new password, and sign in with it. Real email delivery has not yet been verified.
+
 
 ## Photo suggestions and found-item classification
 

@@ -145,8 +145,7 @@ export function createHandoversService({ db = defaultDb, now = () => new Date() 
     await tx.foundItem.update({ where: { id: item.id }, data: { status: "HELD_AT_DESK", version: { increment: 1 } } });
     await tx.handover.update({ where: { id: handover.id }, data: { reversedAt: now() } });
     if (handover.recipientId) {
-      const account = await tx.user.findFirst({ where: { id: handover.recipientId, status: { not: "DISABLED" },
-        emailVerifiedAt: { not: null } }, select: { id: true } });
+      const account = await tx.user.findFirst({ where: { id: handover.recipientId, status: { not: "DISABLED" } }, select: { id: true } });
       if (account) await tx.inboxEntry.create({ data: {
         userId: account.id, type: "HANDOVER_CORRECTED", sourceKey: `handover.reversed:${handover.id}`,
         target: { foundItemId: item.id },

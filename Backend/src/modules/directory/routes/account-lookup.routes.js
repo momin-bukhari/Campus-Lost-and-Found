@@ -46,7 +46,7 @@ router.post("/desks/:deskId/account-lookup",
       await requireDeskScope(tx, req.user, deskId, { write: true });
       await countLookup(tx, req.user.id);
       const match = await tx.user.findFirst({
-        where: { email, role: "REPORTER", emailVerifiedAt: { not: null } },
+        where: { email, role: "REPORTER" },
         select: { id: true, name: true, status: true },
       });
       await tx.auditEvent.create({ data: {

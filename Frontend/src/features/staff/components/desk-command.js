@@ -13,7 +13,7 @@ export function field(data, name) {
 
 export function collectorInput(data, mode, account) {
   if (mode === 'account') {
-    if (!account) throw new Error('Find a verified collector account first.')
+    if (!account) throw new Error('Find a collector account first.')
     return { recipientId: account.id }
   }
   return {

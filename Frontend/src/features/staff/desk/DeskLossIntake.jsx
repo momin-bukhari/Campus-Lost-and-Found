@@ -15,7 +15,7 @@ export default function DeskLossIntake({ apiBase, href }) {
   const command = useDeskCommand()
 
   function submit(data) {
-    if (linked && !account) throw new Error('Find a verified requester account first.')
+    if (linked && !account) throw new Error('Find a requester account first.')
     if (uploads.photos.some((photo) => !photo.staged)) throw new Error('Finish or remove pending uploads.')
     const date = field(data, 'approximateLoss')
     const areas = data.getAll('areas').map((area) => {
@@ -47,7 +47,7 @@ export default function DeskLossIntake({ apiBase, href }) {
       disabled={command.busy || !command.writable} onChange={(event) => {
         setAccount(null)
         setLinked(event.target.checked)
-      }} /> Link an existing verified account</label>
+      }} /> Link an existing account</label>
     {linked && <AccountLookup apiBase={apiBase} purpose="FILING" account={account} onAccount={setAccount} />}
     <Resource path="/reference">{({ categories, schools, locations }) =>
       <DeskCommandForm command={command} label="File lost report" onSubmit={submit}>

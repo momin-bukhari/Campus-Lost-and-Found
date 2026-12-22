@@ -102,7 +102,7 @@ export default function ItemDetail({ path, search }) {
         retry={() => setAttempt((previous) => previous + 1)} />
       : <header className="page-title">
         <h1>Found item</h1>
-        <p>{user ? 'Item details are available to reporter accounts.' : 'Sign in with a verified reporter account to view this item.'}</p>
+        <p>{user ? 'Item details are available to reporter accounts.' : 'Sign in with a reporter account to view this item.'}</p>
         {!user && <a className="btn" href={'/sign-in?next=' + encodeURIComponent(itemDetailHref(id, search))}>Sign in to view item</a>}
       </header>}
   </>

@@ -13,7 +13,7 @@ async function notifyDeadline(tx, loss, type, now) {
   const sourceKey = requestDeadlineKey(loss.id, loss.expiresAt);
   const to = recipientEmail(loss.requester, loss.contactEmail);
   const target = { lostRequestId: loss.id, expiresAt: loss.expiresAt.toISOString() };
-  if (loss.requesterId && to) {
+  if (loss.requesterId && loss.requester?.status !== "DISABLED") {
     await tx.inboxEntry.createMany({
       data: [{ userId: loss.requesterId, type, sourceKey, target }], skipDuplicates: true,
     });

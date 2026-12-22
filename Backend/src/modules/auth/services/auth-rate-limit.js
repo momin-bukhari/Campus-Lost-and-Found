@@ -26,7 +26,7 @@ export async function enforceWindow(tx, key, { limit, windowMs, now, message }) 
   const blockedUntil = attempts > limit ? new Date(now.getTime() + windowMs) : null;
   await tx.rateLimitBucket.update({
     where: { key },
-    data: { attempts, ...(blockedUntil ? { blockedUntil } : {}) },
+    data: { attempts, ...(blockedUntil ? { blockedUntil, expiresAt: blockedUntil } : {}) },
   });
   if (attempts > limit) {
     return { code: "RATE_LIMITED", message, retryAfterSeconds: Math.ceil(windowMs / 1000) };

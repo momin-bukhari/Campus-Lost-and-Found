@@ -402,7 +402,7 @@ describe("private photos with PostgreSQL", () => {
       ...unknown.body, finderId: fixtures.reporter.id, photoHandles: [linkedPhoto.handle],
     } };
     assert.equal((await api(path, { ...unknown, token: sharedOperator })).status, 404);
-    const invalidFinder = await api(path, { ...linked, body: { ...linked.body, finderId: fixtures.unverified.id } });
+    const invalidFinder = await api(path, { ...linked, body: { ...linked.body, finderId: fixtures.disabled.id } });
     assert.equal((await json(invalidFinder, 422)).code, "INVALID_REFERENCE");
     const invalidPhoto = await api(path, {
       ...unknown, body: { ...unknown.body, photoHandles: [unknownPhoto.handle, randomUUID()] },

@@ -22,7 +22,18 @@ async function refreshItem(db, id, now) {
     });
     if (!item) return;
     const groups = new Map();
-    for (const loss of await eligibleLosses(tx, item, now)) {
+    const matches = await eligibleLosses(tx, item, now);
+    const linked = matches.filter((loss) => loss.requesterId && loss.requester?.status !== "DISABLED");
+    if (linked.length) {
+      await tx.inboxEntry.createMany({
+        data: linked.map((loss) => ({
+          userId: loss.requesterId, type: "MATCH", sourceKey: `match:${loss.id}:${id}`,
+          target: { lostRequestId: loss.id, foundItemId: id },
+        })),
+        skipDuplicates: true,
+      });
+    }
+    for (const loss of matches) {
       const email = recipientEmail(loss.requester, loss.contactEmail);
       if (!email) continue;
       if (!groups.has(email)) groups.set(email, []);
@@ -40,16 +51,6 @@ async function refreshItem(db, id, now) {
             ? { nextAttemptAt: now } : {}),
         },
       });
-      const linked = losses.filter(({ requesterId }) => requesterId !== null);
-      if (linked.length) {
-        await tx.inboxEntry.createMany({
-          data: linked.map((loss) => ({
-            userId: loss.requesterId, type: "MATCH", sourceKey: `match:${loss.id}:${id}`,
-            target: { lostRequestId: loss.id, foundItemId: id },
-          })),
-          skipDuplicates: true,
-        });
-      }
       if (inserted.count) await matchAudit(tx, id, "queued", { notificationId: notification.id });
     }
   });

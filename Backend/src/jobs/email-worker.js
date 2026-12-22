@@ -6,7 +6,6 @@ import { createResendSender } from "../services/email/resend.js";
 import { checkLostDeadlines, checkPendingAge, visibilityMetrics } from "./activity-maintenance.js";
 import { createActivityOutboxWorkers } from "./activity-outbox.js";
 import { createMatchDeliveryWorker } from "./match-delivery.js";
-import { createAuthEmailWorker } from "./auth-email-outbox.js";
 
 const settings = z.object({
   RESEND_API_KEY: z.string().trim().min(1),
@@ -32,7 +31,7 @@ const options = {
   sendEmail: createResendSender({ apiKey: RESEND_API_KEY, from: MAIL_FROM }),
 };
 const { processMatchRefresh, processNotificationMail } = createActivityOutboxWorkers(options);
-const jobs = [createAuthEmailWorker(options), processMatchRefresh, createMatchDeliveryWorker(options), processNotificationMail];
+const jobs = [processMatchRefresh, createMatchDeliveryWorker(options), processNotificationMail];
 let nextMaintenance = 0;
 let nextMetrics = 0;
 

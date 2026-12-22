@@ -2,7 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../../../config/prisma.js";
 import { requireActive } from "../../../middleware/auth.js";
-import { revokeSessions } from "../../auth/services/account-email.js";
+import { revokeSessions } from "../../auth/services/auth-user.js";
 import { validate } from "../../../middleware/validate.js";
 import { audit, change, conflict, idParams, invalid, missing, reason, send, uuid } from "../admin.shared.js";
 

@@ -76,14 +76,6 @@ export function createAuthController(service = authService) {
       const result = await service.signup(req.body, req.ip);
       res.status(201).json({ data: result });
     },
-    verify: async (req, res) => {
-      const result = await service.verifyEmail(req.body.token);
-      res.status(200).json({ data: result });
-    },
-    resendVerification: async (req, res) => {
-      await service.resendVerification(req.body.email, req.ip);
-      res.status(202).json({ data: { accepted: true } });
-    },
     login: async (req, res) => {
       const session = await service.login(req.body, req.ip);
       const { data, cookieValues } = publicSession(session);
@@ -110,14 +102,6 @@ export function createAuthController(service = authService) {
       await service.logout(rawToken);
       clearSessionCookies(res);
       res.status(204).end();
-    },
-    forgotPassword: async (req, res) => {
-      await service.forgotPassword(req.body.email, req.ip);
-      res.status(202).json({ data: { accepted: true } });
-    },
-    resetPassword: async (req, res) => {
-      const result = await service.resetPassword(req.body.token, req.body.password);
-      res.status(200).json({ data: result });
     },
     changePassword: async (req, res) => {
       await service.changePassword(req.user, req.body.currentPassword, req.body.newPassword);

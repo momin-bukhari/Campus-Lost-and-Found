@@ -150,8 +150,12 @@ export async function suppressSeenMatch(tx, lossId, userId, token, now) {
   if (!(await eligibleItems(tx, loss, now, {}, itemId)).length) {
     throw new AppError(422, "INVALID_SEEN_ITEM", "This item no longer matches the lost request.");
   }
+  await tx.inboxEntry.createMany({ data: [{
+    userId, type: "MATCH", sourceKey: `match:${lossId}:${itemId}`,
+    target: { lostRequestId: lossId, foundItemId: itemId },
+  }], skipDuplicates: true });
   const email = recipientEmail(loss.requester, null);
-  if (!email) throw new AppError(422, "INVALID_SEEN_ITEM", "A verified account is required to use this token.");
+  if (!email) return;
   const where = { foundItemId: itemId, recipientEmail: email };
   const inserted = await tx.matchNotification.createMany({ data: [{ ...where, emailStatus: "SUPPRESSED" }], skipDuplicates: true });
   const changed = await tx.matchNotification.updateMany({
@@ -162,10 +166,6 @@ export async function suppressSeenMatch(tx, lossId, userId, token, now) {
   await tx.matchNotification.update({
     where: { id: notification.id }, data: { lostRequests: { connect: { id: loss.id } } },
   });
-  await tx.inboxEntry.createMany({ data: [{
-    userId, type: "MATCH", sourceKey: `match:${lossId}:${itemId}`,
-    target: { lostRequestId: lossId, foundItemId: itemId },
-  }], skipDuplicates: true });
   if (inserted.count || changed.count) await tx.auditEvent.create({ data: {
     actorId: userId, actorRole: "REPORTER", action: "match.suppressed",
     subjectType: "FOUND_ITEM", subjectId: itemId, details: { notificationId: notification.id },

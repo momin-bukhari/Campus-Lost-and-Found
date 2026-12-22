@@ -34,7 +34,12 @@ export default function Accounts({ id }) {
       <label>Status <select name="status" defaultValue={account.status}>{statuses.map((status) => <option key={status}>{status}</option>)}</select></label>
       <label>Reason <input name="reason" maxLength={500} required /></label>
     </Form>
-    <Form onSave={() => api('/super/users/' + id + '/send-reset', { method: 'POST' })} label="Email password link" />
+    {account.role !== 'SUPER_ADMIN' && account.status !== 'DISABLED' && <Form onSave={async (data, form) => {
+      await api('/super/users/' + id + '/password', { method: 'POST', body: { password: data.get('password') } })
+      form.reset()
+    }} label="Reset password and sign out all sessions">
+      <label>New password <input name="password" type="password" autoComplete="new-password" minLength={12} maxLength={128} required /></label>
+    </Form>}
     <h3>Participant flags</h3>
     <Flags flags={account.flagsReceived} resolve={async (flag, data) => {
       await api('/super/flags/' + flag.id + '/resolve', { method: 'POST', body: { reason: data.get('reason') } })
@@ -45,21 +50,22 @@ export default function Accounts({ id }) {
   return <>
     {desks.error && <p role="alert">{desks.error}</p>}
     {desks.response && <details>
-      <summary>Invite an operator</summary>
+      <summary>Create an operator</summary>
       <Form onSave={async (data, form) => {
         await api('/super/operators', { method: 'POST', body: {
-          name: data.get('name'), email: data.get('email'), deskIds: selected(form.elements.desks),
+          name: data.get('name'), email: data.get('email'), password: data.get('password'), deskIds: selected(form.elements.desks),
         } })
         form.reset()
         refresh()
-      }} label="Send invitation">
+      }} label="Create operator">
         <label>Name <input name="name" minLength={2} maxLength={80} required /></label>
         <label>Email <input name="email" type="email" maxLength={254} required /></label>
+        <label>Initial password <input name="password" type="password" autoComplete="new-password" minLength={12} maxLength={128} required /></label>
         <label>Assigned desks <Options name="desks" rows={activeDesks} multiple /></label>
       </Form>
     </details>}
     <QueryForm fields={[
-      ['q', 'Name or email'], ['role', 'Role', ['REPORTER', 'DESK_OPERATOR', 'SUPER_ADMIN']],
+      ['q', 'Name or full email'], ['role', 'Role', ['REPORTER', 'DESK_OPERATOR', 'SUPER_ADMIN']],
       ['status', 'Status', statuses], ['flagged', 'Has unresolved flags', ['true', 'false']],
     ]} onSearch={(values) => { setFilters(values); setOffset(0) }} />
     <Resource path={'/super/users?' + new URLSearchParams({ ...filters, offset })} revision={revision}>{(rows) => <>

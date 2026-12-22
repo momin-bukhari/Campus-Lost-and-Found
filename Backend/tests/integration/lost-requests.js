@@ -14,7 +14,7 @@ describe("lost requests with PostgreSQL", () => {
     requireIntegrationDatabase();
     ({ prisma } = await import("../../src/config/prisma.js"));
     const { createApp } = await import("../../src/app.js");
-    fixtures = await seedIntegrationFixtures(prisma);
+    fixtures = await seedIntegrationFixtures(prisma, "requests-");
     server = createApp().listen(0, "127.0.0.1");
     await once(server, "listening");
     baseUrl = `http://127.0.0.1:${server.address().port}/api/v1`;
@@ -63,7 +63,7 @@ describe("lost requests with PostgreSQL", () => {
     };
   }
 
-  it("limits exact-email lookup to authorized desks and audits minimal verified account results", async () => {
+  it("limits exact-email lookup to authorized desks and audits minimal account results", async () => {
     const path = `/desks/${fixtures.sharedDesk.id}/account-lookup`;
     const token = await accessToken(fixtures.sharedOperator);
     const command = { method: "POST", token, body: { email: ` ${fixtures.reporter.email.toUpperCase()} `, purpose: "FILING" } };
@@ -74,7 +74,7 @@ describe("lost requests with PostgreSQL", () => {
     assert.deepEqual(await request(path, command), {
       status: 200, body: { data: { id: fixtures.reporter.id, name: "Reporter", status: "ACTIVE" } },
     });
-    for (const email of [fixtures.unverified.email, fixtures.sharedOperator.email, "nonexistent@example.test"]) {
+    for (const email of [fixtures.overlappingOperator.email, fixtures.sharedOperator.email, "nonexistent@example.test"]) {
       assert.deepEqual(await request(path, { ...command, body: { email, purpose: "PICKUP" } }), {
         status: 200, body: { data: null },
       });
@@ -213,13 +213,12 @@ describe("lost requests with PostgreSQL", () => {
     assert.deepEqual(otherCursor.body, { data: [], pageInfo: { total: 0, nextCursor: null } });
   });
 
-  it("blocks unverified and disabled logins and keeps restricted reporters read-only", async () => {
+  it("blocks disabled logins and keeps restricted reporters read-only", async () => {
     const disabled = await login(fixtures.disabled);
     assert.equal(disabled.status, 403);
     assert.equal(disabled.body.error.code, "ACCOUNT_DISABLED");
     const unverified = await login(fixtures.unverified);
-    assert.equal(unverified.status, 403);
-    assert.equal(unverified.body.error.code, "EMAIL_NOT_VERIFIED");
+    assert.equal(unverified.status, 200);
 
     const token = await accessToken(fixtures.restricted);
     assert.equal((await request("/me/lost-requests", { token })).status, 200);

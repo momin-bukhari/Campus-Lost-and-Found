@@ -14,7 +14,7 @@ async function queueDropoffOutcome(tx, record) {
   const sourceKey = `found-item.dropoff:${record.id}:${record.version}`;
   const target = { foundItemId: record.id, version: record.version };
   const eligibleFinder = record.finder?.emailVerifiedAt && record.finder.status !== "DISABLED";
-  if (eligibleFinder) {
+  if (record.finder && record.finder.status !== "DISABLED") {
     await tx.inboxEntry.create({ data: { userId: record.finder.id, type, sourceKey, target } });
   }
   if (eligibleFinder || (!record.finderId && record.contactEmail)) {
@@ -140,9 +140,9 @@ export function createAtDesk(user, deskId, input, key) {
         where: { id: input.finderId },
         select: { role: true, status: true, emailVerifiedAt: true },
       });
-      if (finder?.role !== "REPORTER" || finder.status === "DISABLED" || !finder.emailVerifiedAt) {
-        throw new AppError(422, "INVALID_REFERENCE", "Select an available verified reporter account.", [
-          { path: "finderId", message: "Select an available verified reporter account." },
+      if (finder?.role !== "REPORTER" || finder.status === "DISABLED") {
+        throw new AppError(422, "INVALID_REFERENCE", "Select an available reporter account.", [
+          { path: "finderId", message: "Select an available reporter account." },
         ]);
       }
       await checkFoundQuota(tx, input.finderId, now, settings.maxDailyFinds);

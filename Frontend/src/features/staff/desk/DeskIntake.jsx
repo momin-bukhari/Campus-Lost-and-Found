@@ -19,7 +19,7 @@ export default function DeskIntake({ apiBase, href }) {
     if (!uploads.photos.length || uploads.photos.some((photo) => !photo.staged)) {
       throw new Error('Upload at least one photo and wait for all uploads to finish.')
     }
-    if (finder === 'account' && !account) throw new Error('Find and select a verified reporter account.')
+    if (finder === 'account' && !account) throw new Error('Find and select a reporter account.')
     const dropoff = mode === 'DROP_OFF'
     const direct = mode === 'DIRECT_RECEIPT'
     const date = field(data, 'foundAt')

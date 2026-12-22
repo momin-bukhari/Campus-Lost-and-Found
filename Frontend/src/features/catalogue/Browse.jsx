@@ -166,7 +166,7 @@ export default function Browse({ search }) {
       : user?.role === 'REPORTER' ? <Catalogue key={user.id + ':' + attempt} search={search}
         retry={() => setAttempt((previous) => previous + 1)} />
       : <div className="catalogue-state">
-        <p>{user ? 'The catalogue is available to reporter accounts.' : 'Sign in with a verified reporter account to browse found items.'}</p>
+        <p>{user ? 'The catalogue is available to reporter accounts.' : 'Sign in with a reporter account to browse found items.'}</p>
         {!user && <a className="btn" href={'/sign-in?next=' + encodeURIComponent(returnPath)}>Sign in to browse</a>}
       </div>}
   </>

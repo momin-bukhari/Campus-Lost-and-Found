@@ -53,7 +53,7 @@ describe("auth module without a database", () => {
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   });
 
-  it("registers, verifies and logs in without returning password data", async () => {
+  it("registers and logs in immediately without returning password data", async () => {
     const registered = await fetch(`${baseUrl}/auth/signup`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -66,15 +66,7 @@ describe("auth module without a database", () => {
     assert.equal("password" in registration.data.user, false);
     assert.match(db.rows.user[0].passwordHash, /^\$argon2id\$/);
 
-    const verificationToken = db.rows.outboxJob[0].payload.token;
-    const verified = await fetch(`${baseUrl}/auth/verify`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ token: verificationToken }),
-    });
-    assert.equal(verified.status, 200);
-    await responseJson(verified);
-
+    assert.equal(db.rows.outboxJob.length, 0);
     const login = await fetch(`${baseUrl}/auth/login`, {
       method: "POST",
       headers: { "content-type": "application/json" },

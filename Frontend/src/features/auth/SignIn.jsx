@@ -10,7 +10,8 @@ import './SignIn.css'
 
 export default function SignIn({ search }) {
   const { user, restoring, signIn } = useSession()
-  const next = new URLSearchParams(search).get('next')
+  const params = new URLSearchParams(search)
+  const next = params.get('next')
   let destination = ['/activity', '/notifications', '/report?type=lost', '/report?type=found'].includes(next) ? next : '/home'
   if (next === '/browse' || next?.startsWith('/browse?')) {
     const filters = catalogueQuery(next.slice('/browse'.length))
@@ -20,7 +21,7 @@ export default function SignIn({ search }) {
   }
   const [submitting, setSubmitting] = useState(false)
   const [role, setRole] = useState('student')
-  const [feedback, setFeedback] = useState('')
+  const [feedback, setFeedback] = useState(params.get('registered') === '1' ? 'Account created. Sign in with your password.' : '')
 
   async function handleSubmit(event) {
     event.preventDefault()
@@ -98,14 +99,12 @@ export default function SignIn({ search }) {
               </div>
               <div className="auth-account-options">
                 <label><input type="checkbox" name="rememberMe" /> Keep me signed in</label>
-                <a className="text-link" href="/forgot-password">Forgot password?</a>
               </div>
               <button type="submit" className="btn" disabled={restoring || submitting}>
                 {submitting ? 'Signing in…' : 'Sign in'} <Icon name="arrow" size={18} />
               </button>
               <div className="auth-connection">
                 <a className="text-link" href="/sign-up">Create an account</a>
-                <a className="text-link" href="/verify-email">Resend verification</a>
               </div>
               <p className={feedback ? 'form-notice' : 'auth-feedback-empty'} role="status">{feedback}</p>
             </form>

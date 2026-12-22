@@ -18,12 +18,13 @@
     "test:integration": "sh tests/integration/run-postgres.sh",
     "lint": "eslint src tests",
     "db:generate": "prisma generate --schema src/db/schema.prisma",
-    "db:migrate": "prisma migrate deploy --schema src/db/schema.prisma",
+    "db:migrate": "prisma migrate deploy --schema src/db/schema.prisma && node src/db/encrypt-emails.js",
     "db:bootstrap-superadmin": "node src/db/seeds/bootstrap-superadmin.js",
     "db:seed": "node src/db/seeds/development.js"
   },
   "dependencies": {
     "@huggingface/transformers": "3.8.1",
+    "@noble/ciphers": "^2.5.0",
     "@prisma/client": "^6.19.0",
     "@supabase/supabase-js": "^2.120.1",
     "argon2": "^0.41.1",

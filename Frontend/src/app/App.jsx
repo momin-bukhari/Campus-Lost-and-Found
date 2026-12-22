@@ -5,7 +5,7 @@ import { isItemDetailPath } from '../features/catalogue/itemRoutes.js'
 import Activity from '../features/activity/Activity.jsx'
 import PersonalRecord from '../features/activity/PersonalRecord.jsx'
 import { isRecordPath } from '../features/activity/activityRoutes.js'
-import AccountEmail from '../features/auth/AccountEmail.jsx'
+import SignUp from '../features/auth/SignUp.jsx'
 import Notifications from '../features/notifications/Notifications.jsx'
 import Landing from '../features/home/Landing.jsx'
 import Home from '../features/home/Home.jsx'
@@ -28,10 +28,7 @@ const pages = {
   '/notifications': { title: 'Notifications', component: Notifications },
   '/activity': { title: 'My activity', component: Activity },
   '/sign-in': { title: 'Sign in', component: SignIn },
-  '/sign-up': { title: 'Create an account', component: AccountEmail },
-  '/verify-email': { title: 'Verify your email', component: AccountEmail },
-  '/forgot-password': { title: 'Request a password reset', component: AccountEmail },
-  '/reset-password': { title: 'Reset your password', component: AccountEmail },
+  '/sign-up': { title: 'Create an account', component: SignUp },
 }
 
 const itemPage = { title: 'Found item', component: ItemDetail }
@@ -102,7 +99,7 @@ function App() {
 
   if (Page === Home && !user) return <Landing authError={authError} />
 
-  if (Page === SignIn || Page === AccountEmail) {
+  if (Page === SignIn || Page === SignUp) {
     return (
       <>
         <Page key={path} path={path} search={url.search} hash={url.hash} />
