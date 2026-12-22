@@ -29,9 +29,9 @@ function assertUniqueAreas(areas) {
   if (new Set(keys).size !== keys.length) invalidReference("areas", "Duplicate areas are not allowed.");
 }
 
-function audit(tx, { actorId, action, requestId, details }) {
+function audit(tx, user, { action, requestId, details }) {
   return tx.auditEvent.create({
-    data: { actorId, action, subjectType: "LOST_REQUEST", subjectId: requestId, details },
+    data: { actorId: user.id, actorRole: user.role, action, subjectType: "LOST_REQUEST", subjectId: requestId, details },
   });
 }
 
@@ -126,8 +126,7 @@ export function createLostRequestCommands({ db, now }) {
         const { suppressSeenMatch } = await import("../../matching/services/matches.js");
         await suppressSeenMatch(tx, created.id, user.id, input.seenItemToken, current);
       }
-      await audit(tx, {
-        actorId: user.id,
+      await audit(tx, user, {
         action: "lost_request.create",
         requestId: created.id,
         details: { status: "OPEN", categoryId: created.categoryId, areaIds: created.areas.map(({ id }) => id), photoIds: (created.photos ?? []).map(({ id }) => id), filedAtDeskId: staff ? deskId : null },
@@ -175,8 +174,7 @@ export function createLostRequestCommands({ db, now }) {
       }
       const photoIds = input.photos && await replaceLostRequestPhotos(tx, { record, photos: input.photos, uploaderId: user.id, now: current });
       const updated = await tx.lostRequest.findUnique({ where: { id }, include: includeRequest });
-      await audit(tx, {
-        actorId: user.id,
+      await audit(tx, user, {
         action: "lost_request.update",
         requestId: id,
         details: { fromStatus: record.status, toStatus: record.status, changedFields: Object.keys(data).filter((field) => field !== "proofDetail"), areasChanged: Boolean(input.areas), ...(photoIds ? { photoIds } : {}) },
@@ -227,8 +225,7 @@ export function createLostRequestCommands({ db, now }) {
       const cas = await tx.lostRequest.updateMany({ where: { id, updatedAt: expectedUpdatedAt }, data });
       if (cas.count !== 1) throw new AppError(409, "STALE_REQUEST", "This lost request changed. Reload and try again.");
       const updated = await tx.lostRequest.findUnique({ where: { id }, include: includeRequest });
-      await audit(tx, {
-        actorId: user.id,
+      await audit(tx, user, {
         action: `lost_request.${action.toLowerCase()}`,
         requestId: id,
         details: { from: record.status, to: rule.to, ...(reason ? { reason } : {}), ...(data.expiresAt ? { expiresAt: data.expiresAt } : {}) },

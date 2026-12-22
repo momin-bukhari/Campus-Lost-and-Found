@@ -142,6 +142,11 @@ describe("matching, delivery and reporter activity with PostgreSQL", () => {
       ...lossInput(), contactName: "Shared address", contactEmail: fixtures.reporter.email.toUpperCase(),
     });
     assert.equal(walkIn.status, 201);
+    const filing = await db.auditEvent.findFirstOrThrow({
+      where: { subjectId: walkIn.body.data.id, action: "lost_request.create" },
+    });
+    assert.equal(filing.actorRole, "DESK_OPERATOR");
+    assert.equal(filing.actorId, fixtures.sharedOperator.id);
 
     setClock();
     await drain(processRefresh);
