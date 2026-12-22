@@ -1,3 +1,4 @@
+import { foundItemInclude, foundPhotos } from "../../found-items/data/found-item.data.js";
 import { prisma } from "../../../config/prisma.js";
 import { operationsScope, relatedPeople } from "../data/operations.scope.js";
 import { audit, change, missing } from "../admin.shared.js";
@@ -36,7 +37,7 @@ export function campusRecord(kind, id) {
   return prisma.$transaction(async (tx) => {
     if (kind === "items") {
       const row = await tx.foundItem.findUnique({ where: { id }, select: {
-        ...items, description: true, verifiedAt: true, visibleUntil: true, locationNote: true,
+        ...items, photos: foundItemInclude.photos, description: true, verifiedAt: true, visibleUntil: true, locationNote: true,
         foundLocation: { select: { ...label, serviceDesks: {
           where: { removedAt: null, desk: { isActive: true } }, select: { desk: { select: label } },
         }, desks: { where: { isActive: true }, select: label } } },
@@ -44,7 +45,7 @@ export function campusRecord(kind, id) {
       if (!row) throw missing();
       const { serviceDesks, desks, ...location } = row.foundLocation;
       const served = [...new Map([...desks, ...serviceDesks.map(({ desk }) => desk)].map((desk) => [desk.id, desk])).values()];
-      return itemCard({ ...row, foundLocation: location, servedDesks: served });
+      return itemCard({ ...row, photos: foundPhotos(row.photos), foundLocation: location, servedDesks: served });
     }
     if (kind === "lost-requests") {
       const row = await tx.lostRequest.findUnique({ where: { id }, select: {

@@ -3,7 +3,7 @@ import { ageFilter, pendingAtDeskWhere } from "../../found-items/services/pendin
 import { DAY_MS } from "../../found-items/data/found-item.data.js";
 import { operationsScope } from "../data/operations.scope.js";
 import { itemCard, items, latest, readOptions } from "../data/records.data.js";
-import { auditCard, auditWhere } from "./audit.service.js";
+import { auditHistory, auditWhere } from "./audit.service.js";
 
 export function deskDashboard(user, deskId) {
   return prisma.$transaction(async (tx) => {
@@ -43,7 +43,7 @@ export function deskDashboard(user, deskId) {
         activeClaims: claimsByItem.reduce((total, row) => total + row._count._all, 0),
         contested: claimsByItem.filter((row) => row._count._all > 1).length },
       oldestPendingHours: preview.length ? (now - preview[0].createdAt) / 3_600_000 : null,
-      pendingPreview: preview.map(itemCard), outcomes, hourly, recent: recent.map((row) => auditCard(row, deskId)),
+      pendingPreview: preview.map(itemCard), outcomes, hourly, recent: await auditHistory(tx, scope, deskId, recent),
     };
   }, readOptions);
 }

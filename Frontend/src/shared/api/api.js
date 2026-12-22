@@ -38,6 +38,8 @@ async function request(path, { method = 'GET', body, headers = {}, signal, forma
     response = await fetch('/api/v1' + path, {
       method,
       credentials: 'same-origin',
+      // A page unload must not cancel delivery of a rotated refresh cookie.
+      keepalive: path === '/auth/refresh',
       headers: requestHeaders,
       body: json ? JSON.stringify(body) : body,
       signal,
@@ -87,7 +89,7 @@ export async function logout() {
   })
 }
 
-function refreshSession(humanActivity = false) {
+function refreshSession() {
   if (!refreshing) {
     const version = logoutVersion
     refreshing = withCookieLock(async () => {
@@ -99,7 +101,7 @@ function refreshSession(humanActivity = false) {
       }
       try {
         const { data } = await request('/auth/refresh', {
-          method: 'POST', headers: humanActivity ? { ...headers, 'X-Human-Activity': 'true' } : headers,
+          method: 'POST', headers,
         })
         if (version !== logoutVersion) return null
         session = data
@@ -122,13 +124,6 @@ export async function restoreUser() {
   if (restored.sessionLocked) return { ...restored.user, sessionLocked: true }
   const { data } = await authenticatedRequest('/me')
   return data
-}
-
-export async function recordActivity() {
-  if (!session || session.sessionLocked) return session
-  // An in-flight background refresh cannot record the current human action.
-  if (refreshing) await refreshing
-  return session ? refreshSession(true) : null
 }
 
 export async function unlockSession(password) {

@@ -1,3 +1,5 @@
+import { foundReference } from "../../found-items/data/found-item.data.js";
+import { lossReference } from "../../lost-requests/services/lost-request-presenter.js";
 import { prisma } from "../../../config/prisma.js";
 import { operationsScope } from "../data/operations.scope.js";
 import { dateRange, orderPage, readOptions } from "../data/records.data.js";
@@ -24,7 +26,7 @@ export async function auditWhere(tx, scope, deskId, query) {
     }) : [],
   ]);
   const subjects = [includes("FOUND_ITEM", found), includes("LOST_REQUEST", lost)];
-  if (participantId) subjects.push(includes("Claim", claimed), includes("Handover", collected),
+  if (participantId) subjects.push(includes("Claim", claimed), includes("HANDOVER", collected),
     { subjectType: "USER", subjectId: participantId },
     { subjectType: "USER_FLAG", details: { path: ["participantId"], equals: participantId } });
   if (!deskId) return { ...base, OR: subjects };
@@ -44,11 +46,30 @@ export function auditCard(row, deskId) {
   return { ...row, details: deskId ? safeDeskDetails(row.details) : row.details };
 }
 
+// Resolve only subjects in the current page and still visible to this desk.
+export async function auditHistory(tx, scope, deskId, rows) {
+  const references = new Map();
+  for (const [type, model, filter, format] of [
+    ["FOUND_ITEM", tx.foundItem, scope.items, foundReference],
+    ["LOST_REQUEST", tx.lostRequest, scope.losses, lossReference],
+  ]) {
+    const subjectIds = rows.filter((row) => row.subjectType === type).map((row) => row.subjectId);
+    if (!subjectIds.length) continue;
+    const subjects = await model.findMany({
+      where: { AND: [filter, { id: { in: subjectIds } }] }, select: { id: true, referenceNumber: true },
+    });
+    for (const subject of subjects) references.set(type + subject.id, format(subject.referenceNumber));
+  }
+  return rows.map((row) => ({
+    ...auditCard(row, deskId), subjectReference: references.get(row.subjectType + row.subjectId) ?? null,
+  }));
+}
+
 export function readAudit(user, deskId, query) {
   return prisma.$transaction(async (tx) => {
     const scope = await operationsScope(tx, user, deskId);
     const where = await auditWhere(tx, scope, deskId, query);
     const rows = await tx.auditEvent.findMany({ where, ...orderPage(query) });
-    return rows.map((row) => auditCard(row, deskId));
+    return auditHistory(tx, scope, deskId, rows);
   }, readOptions);
 }

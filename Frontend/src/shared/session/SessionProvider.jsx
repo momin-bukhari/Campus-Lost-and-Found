@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { authenticatedRequest, login, logout, onRemoteLogout, recordActivity, restoreUser, unlockSession } from '../api/api.js'
+import { authenticatedRequest, login, logout, onRemoteLogout, restoreUser, unlockSession } from '../api/api.js'
 import { SessionContext } from './session.js'
 
 export default function SessionProvider({ children }) {
@@ -75,15 +75,8 @@ export default function SessionProvider({ children }) {
       if (!event.isTrusted || document.visibilityState !== 'visible' || pending || Date.now() - lastRecorded < 60_000) return
       lastRecorded = Date.now()
       pending = true
-      recordActivity()
-        .then((current) => {
-          if (controller.signal.aborted) return
-          if (current?.sessionLocked) setLocked(true)
-          else if (!current) {
-            setUser(null)
-            setAuthError('Your session has expired. Please sign in again.')
-          }
-        })
+      // Record input with the access token so navigation cannot interrupt cookie rotation.
+      api('/me', { signal: controller.signal, headers: { 'X-Human-Activity': 'true' } })
         .catch(() => { lastRecorded = 0 })
         .finally(() => { pending = false })
     }

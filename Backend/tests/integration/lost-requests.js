@@ -150,6 +150,13 @@ describe("lost requests with PostgreSQL", () => {
     assert.deepEqual(persistedEdit, updated.body.data);
     assert.equal(await prisma.auditEvent.count({ where: { subjectId: id, action: "lost_request.create" } }), 1);
     assert.equal(await prisma.auditEvent.count({ where: { subjectId: id, action: "lost_request.update" } }), 1);
+    const closed = await request(path + "/close", {
+      method: "POST", token, key: randomUUID(), body: { expectedUpdatedAt: updated.body.data.updatedAt, reason: "FOUND" },
+    });
+    assert.equal(closed.status, 200);
+    const events = await prisma.auditEvent.findMany({ where: { subjectId: id, subjectType: "LOST_REQUEST" } });
+    assert.equal(events.length, 3);
+    assert.ok(events.every((event) => event.actorId === fixtures.reporter.id && event.actorRole === "REPORTER"));
   });
 
   it("enforces desk assignments and record scope on lists, totals, and direct reads", async () => {

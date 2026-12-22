@@ -127,8 +127,14 @@ describe("desk and campus administration with PostgreSQL", () => {
     await expect(participant, operator, 200);
     const flag = await expect(participant + "/flags", operator, 201, "POST", { reason: "Desk review" });
     await expect("/super/flags/" + flag.id + "/resolve", admin, 200, "POST", { reason: "Reviewed" });
+    await db.auditEvent.create({ data: {
+      subjectType: "FOUND_ITEM", subjectId: own.id, action: "found_item.create", actorId: fixtures.reporter.id,
+      actorRole: "REPORTER", details: { status: "PENDING_DESK", version: 1, participantId: fixtures.reporter.id },
+    } });
+    const reference = records.items.find(({ id }) => id === own.id).referenceNumber;
     const history = await expect(deskPath + "/audit?participantId=" + fixtures.reporter.id, operator, 200);
     assert.ok(history.some(({ subjectId }) => subjectId === flag.id));
+    assert.equal(history.find((row) => row.subjectId === own.id).subjectReference, reference);
     assert.ok(history.every(({ details }) => !Object.hasOwn(details, "participantId")));
     const csv = await expect(deskPath + "/export?dataset=pending&categoryId=" + category.id, operator, 200);
     assert.match(csv, /"'=1\+1 /);
@@ -136,6 +142,7 @@ describe("desk and campus administration with PostgreSQL", () => {
     assert.doesNotMatch(csv, new RegExp(String(outside.referenceNumber).padStart(5, "0")));
     await expect(deskPath + "/export?dataset=audit", reporter, 403);
     const dashboard = await expect(deskPath + "/dashboard", operator, 200);
+    assert.equal(dashboard.recent.find((row) => row.subjectId === own.id).subjectReference, reference);
     assert.equal(dashboard.counts.pending, 1);
     assert.equal(dashboard.hourly.length, 24);
   });

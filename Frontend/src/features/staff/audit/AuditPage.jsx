@@ -1,14 +1,33 @@
 import { useState } from 'react'
 import Resource from '../components/Resource.jsx'
 import Csv from '../components/Csv.jsx'
-import { Pager, PrintButton, QueryForm, Table } from '../components/WorkspaceControls.jsx'
+import { Pager, PrintButton, QueryForm } from '../components/WorkspaceControls.jsx'
+import { actionLabel, changeLabel, label } from './audit-labels.js'
 import { formatDate } from '../workspace-utils.js'
 
 export function AuditTable({ rows }) {
-  return <Table headers={['Time', 'Action', 'Actor', 'Subject', 'Changes']} rows={rows.map((row) => [
-    row.id, formatDate(row.createdAt), row.action, row.actorId, row.subjectType + ' · ' + row.subjectId,
-    row.details && Object.keys(row.details).length > 0 ? <details><summary>View changes</summary><pre>{JSON.stringify(row.details, null, 2)}</pre></details> : '—',
-  ])} />
+  if (!rows.length) return <p>No records found.</p>
+  return <ol className="audit-history">
+    {rows.map((row) => <li key={row.id}>
+      <time dateTime={row.createdAt}>{formatDate(row.createdAt)}</time>
+      <div>
+        <strong>{actionLabel(row.action)}</strong>
+        <p>{row.subjectReference ?? label(row.subjectType)} · {row.actorRole ? label(row.actorRole) : row.actorId ? 'User' : 'System'}</p>
+      </div>
+      <span>{changeLabel(row.details)}</span>
+      <details>
+        <summary>Event details</summary>
+        <dl>
+          <dt>Action</dt><dd>{row.action}</dd>
+          <dt>Actor ID</dt><dd>{row.actorId ?? '—'}</dd>
+          <dt>Subject</dt><dd>{row.subjectType} · {row.subjectId}</dd>
+          {row.details && Object.keys(row.details).length > 0 && <>
+            <dt>Changes</dt><dd><pre>{JSON.stringify(row.details, null, 2)}</pre></dd>
+          </>}
+        </dl>
+      </details>
+    </li>)}
+  </ol>
 }
 
 export default function AuditPage({ apiBase }) {

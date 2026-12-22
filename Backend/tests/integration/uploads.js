@@ -233,6 +233,11 @@ describe("private photos with PostgreSQL", () => {
     const job = await db.outboxJob.findUnique({ where: { eventKey: `found-item.classify:${created.id}:1` } });
     assert.equal(job.kind, "CLASSIFY_FOUND_ITEM");
     assert.deepEqual(job.payload, { foundItemId: created.id, photoRevision: 1 });
+    const campus = await json(await api(`/super/records/items/${created.id}`, { token: superAdmin }), 200);
+    assert.deepEqual(campus.photos, created.photos);
+    const thumbnail = campus.photos[0].thumbnailUrl.slice("/api/v1".length);
+    assert.equal((await api(thumbnail, { token: superAdmin })).status, 200);
+    assert.equal((await api(thumbnail, { token: otherOperator })).status, 404);
     const photo = photoPath(created.photos[0].id);
     assert.equal((await api(photo, { token: reporter })).status, 200);
     assert.equal((await api(photo, { token: restricted })).status, 404);

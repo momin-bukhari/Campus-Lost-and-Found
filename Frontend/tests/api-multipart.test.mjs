@@ -24,12 +24,15 @@ test('keeps JSON requests and replays FormData with a renewed bearer token', asy
     }
     if (path === '/api/v1/auth/refresh') {
       assert.equal(headers.get('X-CSRF-Token'), 'test-csrf')
+      assert.equal(options.keepalive, true)
+      assert.equal(headers.has('X-Human-Activity'), false)
       return session('renewed')
     }
     assert.equal(path, '/api/v1/uploads')
     assert.equal(options.credentials, 'same-origin')
     assert.equal(options.method, 'POST')
     assert.equal(options.signal, signal)
+    assert.equal(options.keepalive, false)
     assert.equal(options.body, form)
     assert.equal(options.body.get('file').name, 'photo.png')
     assert.equal(options.body.get('purpose'), 'lost')
