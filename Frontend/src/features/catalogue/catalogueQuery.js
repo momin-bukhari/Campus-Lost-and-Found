@@ -32,3 +32,17 @@ export function browseHref(search, cursor = null) {
   const suffix = query.toString()
   return suffix ? '/browse?' + suffix : '/browse'
 }
+
+export function selectedPlace(query) {
+  // Older links may specify both. Display the more specific selection.
+  if (query.has('locationId')) return 'locationId:' + query.get('locationId')
+  if (query.has('schoolId')) return 'schoolId:' + query.get('schoolId')
+  return ''
+}
+
+export function setPlace(query, place) {
+  query.delete('schoolId')
+  query.delete('locationId')
+  const [key, id] = place.split(':')
+  if (['schoolId', 'locationId'].includes(key) && uuid.test(id)) query.set(key, id)
+}

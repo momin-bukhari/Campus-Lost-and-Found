@@ -5,7 +5,7 @@ import AuthenticatedPhoto from '../../shared/photos/AuthenticatedPhoto.jsx'
 import { useSession } from '../../shared/session/session.js'
 import Icon from '../../shared/ui/Icon.jsx'
 import { cataloguePresentation } from './catalogueCard.js'
-import { browseHref, catalogueQuery, dates, dispositions } from './catalogueQuery.js'
+import { browseHref, catalogueQuery, dates, dispositions, selectedPlace, setPlace } from './catalogueQuery.js'
 import { itemDetailHref } from './itemRoutes.js'
 import './Browse.css'
 
@@ -31,6 +31,8 @@ function SearchFilters({ query, reference, counts }) {
   function search(event) {
     event.preventDefault()
     const values = new URLSearchParams(new FormData(event.currentTarget))
+    setPlace(values, values.get('place'))
+    values.delete('place')
     if (query.has('areaRequestId')) values.set('areaRequestId', query.get('areaRequestId'))
     if (selected) values.set('categoryId', selected)
     navigate(browseHref(values))
@@ -47,14 +49,20 @@ function SearchFilters({ query, reference, counts }) {
         <button type="submit" className="btn"><Icon name="search" size={17} /> Search</button>
       </div>
       <div className="catalogue-filter-grid">
-        <Filter name="schoolId" label="School" query={query}>
-          <option value="">All schools</option>
-          {reference.schools.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-        </Filter>
-        <Filter name="locationId" label="Original found location" query={query}>
-          <option value="">All locations</option>
-          {reference.locations.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-        </Filter>
+        <label className="field">
+          <span>School or location</span>
+          <select name="place" defaultValue={selectedPlace(query)}>
+            <option value="">Anywhere on campus</option>
+            <optgroup label="Entire schools">
+              {reference.schools.map(({ id, name }) =>
+                <option key={id} value={'schoolId:' + id}>{name} (all locations)</option>)}
+            </optgroup>
+            <optgroup label="Specific locations">
+              {reference.locations.map(({ id, name }) =>
+                <option key={id} value={'locationId:' + id}>{name}</option>)}
+            </optgroup>
+          </select>
+        </label>
         <Filter name="type" label="Find disposition" query={query}>
           <option value="">All dispositions</option>
           {Object.entries(dispositions).map(([id, name]) => <option key={id} value={id}>{name}</option>)}

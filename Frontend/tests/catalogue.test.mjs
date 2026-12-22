@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { cataloguePresentation } from '../src/features/catalogue/catalogueCard.js'
-import { browseHref, catalogueQuery } from '../src/features/catalogue/catalogueQuery.js'
+import { browseHref, catalogueQuery, selectedPlace, setPlace } from '../src/features/catalogue/catalogueQuery.js'
 
 const location = '10000000-0000-4000-8000-000000000001'
 const school = '10000000-0000-4000-8000-000000000002'
@@ -42,4 +42,17 @@ test('presents safe titles, General fallback, and distinct custody messages', ()
   assert.deepEqual(cataloguePresentation({ status: 'HELD_AT_DESK', desk, category: { name: 'Keys' } }), {
     title: 'Keys', category: 'Keys', status: 'Verified at desk', deskLabel: 'Pickup desk: Library Desk',
   })
+})
+
+test('the grouped place filter switches between school, exact location and campus-wide searches', () => {
+  const query = new URLSearchParams({ locationId: location, schoolId: school, q: 'keys' })
+  assert.equal(selectedPlace(query), 'locationId:' + location)
+  setPlace(query, 'schoolId:' + school)
+  assert.equal(selectedPlace(query), 'schoolId:' + school)
+  assert.equal(browseHref(query), '/browse?q=keys&schoolId=' + school)
+  setPlace(query, 'locationId:' + location)
+  assert.equal(browseHref(query), '/browse?q=keys&locationId=' + location)
+  setPlace(query, '')
+  assert.equal(selectedPlace(query), '')
+  assert.equal(browseHref(query), '/browse?q=keys')
 })

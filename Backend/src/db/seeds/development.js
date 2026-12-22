@@ -1,3 +1,4 @@
+import { seedNustLocations } from "./nust.js";
 import argon2 from "argon2";
 import { env } from "../../config/env.js";
 import { prisma } from "../../config/prisma.js";
@@ -43,19 +44,7 @@ async function seed() {
     const reporter = await seedAccount(db, {
       email: "reporter@example.test", name: "Development Reporter", role: "REPORTER", password: reporterPassword,
     });
-    for (const name of ["Electronics", "Keys", "Stationery"]) {
-      await db.category.upsert({ where: { name }, create: { name }, update: {} });
-    }
-
-    const school = await db.school.upsert({
-      where: { name: "SEECS" },
-      create: { name: "SEECS" },
-      update: {},
-    });
-    const library = { name: "Central Library", schoolId: null };
-    const mainBuilding = { name: "SEECS Main Building", schoolId: school.id };
-    const libraryLocation = await db.location.findFirst({ where: library }) ?? await db.location.create({ data: library });
-    const schoolLocation = await db.location.findFirst({ where: mainBuilding }) ?? await db.location.create({ data: mainBuilding });
+    const locations = await seedNustLocations(db);
     if (!staffPassword) return [reporter.email];
 
     const operator = await seedAccount(db, {
@@ -64,6 +53,8 @@ async function seed() {
     const admin = await seedAccount(db, {
       email: "admin@example.test", name: "Development Superadmin", role: "SUPER_ADMIN", password: staffPassword,
     });
+    const libraryLocation = locations.find(({ name }) => name === "Central Library");
+    if (!libraryLocation) throw new Error("The development desk requires an active Central Library.");
     const desk = await db.desk.upsert({
       where: { locationId_name: { locationId: libraryLocation.id, name: "Library Lost & Found" } },
       create: { name: "Library Lost & Found", locationId: libraryLocation.id },
@@ -74,7 +65,7 @@ async function seed() {
       where: { deskId_userId: assignment }, create: assignment, update: {},
     });
     await db.deskServiceLocation.createMany({
-      data: [libraryLocation, schoolLocation].map(({ id }) => ({ deskId: desk.id, locationId: id })),
+      data: locations.map(({ id }) => ({ deskId: desk.id, locationId: id })),
       skipDuplicates: true,
     });
     return [reporter.email, operator.email, admin.email];
