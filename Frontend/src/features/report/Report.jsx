@@ -1,5 +1,6 @@
 import Icon from '../../shared/ui/Icon.jsx'
 import { useSession } from '../../shared/session/session.js'
+import { catalogueItemId } from '../catalogue/itemRoutes.js'
 import ReportWizard from './ReportWizard.jsx'
 import { reportTitle, reportType } from './reportSubmission.js'
 import './Report.css'
@@ -7,9 +8,10 @@ import './Report.css'
 export default function Report({ search }) {
   const { user, restoring } = useSession()
   const type = reportType(search)
+  const sourceItem = catalogueItemId('/items/' + new URLSearchParams(search).get('sourceItem'))
 
   if (user?.role === 'REPORTER' && user.status === 'ACTIVE') {
-    return <ReportWizard key={user.id} type={type} />
+    return <ReportWizard key={user.id} type={type} sourceItem={sourceItem} />
   }
 
   return (

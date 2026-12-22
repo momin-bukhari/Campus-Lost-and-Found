@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import SightingControls from './SightingControls.jsx'
 import ItemClaim from '../claims/ItemClaim.jsx'
 import { useApiResource } from '../../shared/api/useApiResource.js'
 import AuthenticatedPhoto from '../../shared/photos/AuthenticatedPhoto.jsx'
@@ -35,7 +36,7 @@ function ItemGallery({ photos, title }) {
   </section>
 }
 
-function ItemFacts({ item }) {
+function ItemFacts({ item, refresh }) {
   const { title, category, status, deskLabel } = cataloguePresentation(item)
   return <div className="item-detail-grid">
     <ItemGallery photos={item.photos} title={title} />
@@ -53,6 +54,8 @@ function ItemFacts({ item }) {
       </div>
       {item.status === 'PENDING_DESK' && <p>The desk has yet to physically verify this drop-off.</p>}
       <ItemClaim item={item} />
+      <SightingControls item={item} reload={refresh} onSaved={refresh} />
+      <p><a className="text-link" href={'/report?type=lost&sourceItem=' + item.id}>File a lost report after viewing this item</a></p>
     </section>
   </div>
 }
@@ -65,12 +68,24 @@ function ItemUnavailable() {
 }
 
 function ItemResource({ id, retry }) {
-  const { response, error, status } = useApiResource('/items/' + id)
+  const [revision, setRevision] = useState(0)
+  const [notice, setNotice] = useState('')
+  const refresh = (message) => {
+    setNotice(message ?? '')
+    setRevision((value) => value + 1)
+  }
+  const { response, error, status } = useApiResource('/items/' + id, revision)
+  return <>{notice && <p role="status">{notice}</p>}
+    <ItemResponse response={response} error={error} status={status} retry={retry} refresh={refresh} />
+  </>
+}
+
+function ItemResponse({ response, error, status, retry, refresh }) {
   if (status === 404 || status === 403 || (response && !response.data)) return <ItemUnavailable />
   if (error) return <p className="form-notice" role="alert">Could not load this item.{' '}
     <button type="button" className="text-button" onClick={retry}>Retry item</button></p>
   if (!response) return <p role="status">Loading item details…</p>
-  return <ItemFacts item={response.data} />
+  return <ItemFacts item={response.data} refresh={refresh} />
 }
 
 export default function ItemDetail({ path, search }) {

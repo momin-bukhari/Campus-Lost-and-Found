@@ -4,6 +4,7 @@ import FoundReportFields from './FoundReportFields.jsx'
 import ReportReceipt from './ReportReceipt.jsx'
 import { dispositions, foundItemInput, handInMethods, reportTitle, validFoundTime } from './reportSubmission.js'
 import PhotoUpload from '../../shared/photos/PhotoUpload.jsx'
+import { useApiResource } from '../../shared/api/useApiResource.js'
 import { usePhotoUploads } from '../../shared/photos/usePhotoUploads.js'
 import Icon from '../../shared/ui/Icon.jsx'
 import { useSession } from '../../shared/session/session.js'
@@ -18,7 +19,7 @@ const initialDrafts = {
 }
 const firstStep = { step: 0, furthest: 0 }
 
-export default function ReportWizard({ type }) {
+export default function ReportWizard({ type, sourceItem }) {
   const { api } = useSession()
   const lostUploads = usePhotoUploads('lost', 3)
   const foundUploads = usePhotoUploads('found', 5)
@@ -27,6 +28,7 @@ export default function ReportWizard({ type }) {
   const photosPending = uploads.photos.some((photo) => !photo.staged && !photo.error)
   const photosFailed = uploads.photos.some((photo) => photo.error)
   const photoRequired = found && !uploads.photos.length
+  const [skipSeenItem, setSkipSeenItem] = useState(false)
   const [reference, setReference] = useState(null)
   const [referenceError, setReferenceError] = useState('')
   const [referenceAttempt, setReferenceAttempt] = useState(0)
@@ -57,6 +59,22 @@ export default function ReportWizard({ type }) {
     ? foundLocationName && validFoundTime(draft.foundAt) && Object.hasOwn(dispositions, draft.disposition)
       && (draft.disposition !== 'DROP_OFF' || (deskName && Object.hasOwn(handInMethods, draft.handInMethod)))
     : categoryName && areaName
+
+  const [similarity, setSimilarity] = useState(null)
+  const seenItem = useApiResource(!found && isReview && sourceItem && !skipSeenItem ? '/items/' + sourceItem : null)
+  const checkingSource = !found && isReview && sourceItem && !skipSeenItem && !seenItem.response && !seenItem.error
+  const similarKey = !found && isReview && categoryName && areaName ? categoryName + ':' + draft.area : null
+
+  useEffect(() => {
+    if (!similarKey) return
+    const controller = new AbortController()
+    api('/lost-requests/check-similar', {
+      method: 'POST', signal: controller.signal, body: { categoryId: draft.categoryId, areas: [{ [areaType]: areaId }] },
+    }).then(({ data }) => {
+      if (!controller.signal.aborted) setSimilarity({ key: similarKey, warning: data.similarOpenRequest })
+    }).catch(() => {})
+    return () => controller.abort()
+  }, [api, similarKey, draft.categoryId, areaType, areaId])
 
   function setSubmitError(message) {
     setSubmitErrors((previous) => ({ ...previous, [type]: message }))
@@ -101,7 +119,7 @@ export default function ReportWizard({ type }) {
       changeStep(step + 1)
       return
     }
-    if (!ready || photoRequired || photosPending || photosFailed || submitting || submission.current[type]?.pending) return
+    if (!ready || checkingSource || photoRequired || photosPending || photosFailed || submitting || submission.current[type]?.pending) return
 
     const handles = uploads.photos.map(({ staged }) => staged.handle)
     const input = found ? foundItemInput(draft, handles) : {
@@ -110,6 +128,7 @@ export default function ReportWizard({ type }) {
       description: draft.description.trim() || undefined,
       proofDetail: draft.proofDetail.trim() || undefined,
       photos: handles.length ? handles.map((handle) => ({ handle })) : undefined,
+      seenItemToken: seenItem.response?.data.seenItemToken,
       approximateLoss: draft.approximateLoss ? new Date(draft.approximateLoss).toISOString() : undefined,
     }
     const signature = JSON.stringify(input)
@@ -131,6 +150,9 @@ export default function ReportWizard({ type }) {
       if (error.code === 'INVALID_UPLOAD') {
         uploads.markUnavailable()
         setSubmitError('A photo upload is unavailable. Edit item details to upload your photos again or remove them.')
+      } else if (error.code === 'INVALID_SEEN_ITEM') {
+        setSkipSeenItem(true)
+        setSubmitError('The catalogue view expired. Submit again to file the report.')
       } else {
         setSubmitError(error.message)
       }
@@ -191,6 +213,9 @@ export default function ReportWizard({ type }) {
             {isReview && <ReportReview type={type} draft={draft} categoryName={categoryName} areaName={areaName}
               foundLocationName={foundLocationName} deskName={deskName}
               onStepChange={changeStep} busy={submitting} photos={uploads.photos} />}
+            {isReview && !found && similarity?.key === similarKey && similarity.warning &&
+              <p className="form-notice" role="status">You already have a similar open report. You can still submit this report.</p>}
+            {checkingSource && <p role="status">Checking the viewed item…</p>}
             {isReview && photoRequired && <p className="form-notice" role="alert">Add at least one photo in item details.</p>}
             {isReview && !submitError && photosFailed && (
               <p className="form-notice" role="alert">Edit item details to retry or remove photos that could not be uploaded.</p>
@@ -203,7 +228,7 @@ export default function ReportWizard({ type }) {
                 </button>
               )}
               {isReview ? (
-                <button type="submit" className="btn" disabled={submitting || !ready || photoRequired || photosPending || photosFailed}>
+                <button type="submit" className="btn" disabled={submitting || !ready || checkingSource || photoRequired || photosPending || photosFailed}>
                   {submitting ? 'Submitting…' : 'Submit report'}
                 </button>
               ) : (

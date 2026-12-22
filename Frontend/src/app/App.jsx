@@ -6,6 +6,7 @@ import Activity from '../features/activity/Activity.jsx'
 import PersonalRecord from '../features/activity/PersonalRecord.jsx'
 import { isRecordPath } from '../features/activity/activityRoutes.js'
 import AccountEmail from '../features/auth/AccountEmail.jsx'
+import Notifications from '../features/notifications/Notifications.jsx'
 import Home from '../features/home/Home.jsx'
 import Report from '../features/report/Report.jsx'
 import { reportTitle, reportType } from '../features/report/reportSubmission.js'
@@ -23,6 +24,7 @@ const pages = {
   '/home': { title: 'Home', component: Home },
   '/report': { component: Report },
   '/browse': { title: 'Browse found items', component: Browse },
+  '/notifications': { title: 'Notifications', component: Notifications },
   '/activity': { title: 'My activity', component: Activity },
   '/sign-in': { title: 'Sign in', component: SignIn },
   '/sign-up': { title: 'Create an account', component: AccountEmail },

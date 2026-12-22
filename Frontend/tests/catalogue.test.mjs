@@ -13,13 +13,13 @@ test('constructs the catalogue query from supported parameters only', () => {
     areaRequestId: location, pageSize: '100', other: 'ignored',
   })
   assert.deepEqual(Object.fromEntries(catalogueQuery(input)), {
-    q: 'water & keys', categoryId: 'general', schoolId: school, locationId: location,
+    q: 'water & keys', categoryId: 'general', schoolId: school, locationId: location, areaRequestId: location,
     type: 'at_desk', since: '7d', sort: 'oldest', cursor: 'An_opaque-cursor',
   })
 })
 
 test('omits invalid selections and keeps the server default sort', () => {
-  assert.equal(catalogueQuery('?categoryId=all&schoolId=123&sort=nearest&type=pending&since=year&cursor=a/b&q=+').toString(), '')
+  assert.equal(catalogueQuery('?categoryId=all&schoolId=123&areaRequestId=invalid&sort=nearest&type=pending&since=year&cursor=a/b&q=+').toString(), '')
   assert.equal(catalogueQuery('?sort=newest&q=' + 'a'.repeat(101)).get('q').length, 100)
 })
 

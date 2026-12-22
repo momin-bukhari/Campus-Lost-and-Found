@@ -7,6 +7,8 @@ const icons = {
   back: <path d="M19 12H5m5-5-5 5 5 5" />,
   pin: <><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="2.5" /></>,
   shield: <><path d="M12 3 20 6v5c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z" /><path d="m8.5 12 2.2 2.2 4.8-5" /></>,
+  clock: <><circle cx="12" cy="12" r="8" /><path d="M12 7v5l3 2" /></>,
+  bell: <path d="M5 17h14l-2-3V9a5 5 0 0 0-10 0v5zm5 3a2 2 0 0 0 4 0" />,
   box: <path d="m4 7 8-4 8 4v10l-8 4-8-4zM4 7l8 4 8-4m-8 4v10" />,
   check: <path d="m5 12 4 4L19 6" />,
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,

@@ -1,3 +1,4 @@
+import MatchList from '../personal-reports/MatchList.jsx'
 import { recordHref } from '../activity/activityRoutes.js'
 import Icon from '../../shared/ui/Icon.jsx'
 
@@ -30,6 +31,10 @@ export default function ReportReceipt({ type, receipt, heading }) {
         <p>Keep this reference. If the item is moved or collected, contact a campus lost and found desk.</p>
       )}
       <a className="btn yellow" href={recordHref('found', receipt.id)}>View found report <Icon name="arrow" size={16} /></a>
-    </> : <a className="btn yellow" href="/activity?tab=reports">My activity <Icon name="arrow" size={16} /></a>}
+    </> : <>
+      {receipt.warnings?.includes('SIMILAR_OPEN_REQUEST') && <p>You have another open report covering a similar loss.</p>}
+      <a className="btn yellow" href={recordHref('lost', receipt.id)}>View lost report <Icon name="arrow" size={16} /></a>
+      <MatchList endpoint={'/lost-requests/' + receipt.id} requestId={receipt.id} />
+    </>}
   </section>
 }

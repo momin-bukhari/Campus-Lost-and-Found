@@ -11,7 +11,7 @@ export function catalogueQuery(search) {
   if (keyword) query.set('q', keyword)
   const category = source.get('categoryId')
   if (category === 'general' || uuid.test(category ?? '')) query.set('categoryId', category)
-  for (const name of ['schoolId', 'locationId']) {
+  for (const name of ['schoolId', 'locationId', 'areaRequestId']) {
     const id = source.get(name)
     if (uuid.test(id ?? '')) query.set(name, id)
   }

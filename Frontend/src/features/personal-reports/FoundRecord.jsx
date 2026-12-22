@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import SightingControls from '../catalogue/SightingControls.jsx'
 import { activityDate } from '../activity/activityRoutes.js'
 import { ConfirmRecordAction, RecordError } from '../activity/RecordControls.jsx'
 import { RecordDates, RecordFacts, RecordHeader, RecordPhotos } from '../activity/RecordSummary.jsx'
@@ -53,6 +54,7 @@ export default function FoundRecord({ record, endpoint, onSaved, reload }) {
       <h2>Photos</h2>
       <RecordPhotos photos={record.photos} />
     </section>
+    <SightingControls item={record} reload={reload} onSaved={onSaved} />
     <section aria-label="Found report history">
       <h2>Report history</h2>
       {record.history?.length ? <ol>{record.history.map(({ action, createdAt }, index) => (

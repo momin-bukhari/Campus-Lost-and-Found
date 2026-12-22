@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { useApiResource } from '../shared/api/useApiResource.js'
 import Icon from '../shared/ui/Icon.jsx'
 import Logo from '../shared/ui/Logo.jsx'
 import { useSession } from '../shared/session/session.js'
@@ -8,6 +9,7 @@ import Navigation from './Navigation.jsx'
 export default function AppShell({ path, children }) {
   const menu = useRef(null)
   const { user, restoring, authError, signOut } = useSession()
+  const { response: inbox } = useApiResource(user?.role === 'REPORTER' && path !== '/notifications' ? '/notifications?pageSize=1' : null, path)
   const [signingOut, setSigningOut] = useState(false)
   const [signOutError, setSignOutError] = useState('')
 
@@ -52,6 +54,9 @@ export default function AppShell({ path, children }) {
             <Logo />
           </div>
           <span className="topbar-campus"><Icon name="pin" size={16} /> NUST · H-12 Campus</span>
+          {user?.role === 'REPORTER' && <a className="account-link" href="/notifications" aria-current={path === '/notifications' ? 'page' : undefined}>
+            <Icon name="bell" size={17} /> Notifications{inbox?.unreadCount > 0 && ' (' + inbox.unreadCount + ')'}
+          </a>}
           {user ? (
             <button type="button" className="account-link text-button" disabled={signingOut} onClick={handleSignOut}>
               <span className="account-icon"><Icon name="user" size={17} /></span>

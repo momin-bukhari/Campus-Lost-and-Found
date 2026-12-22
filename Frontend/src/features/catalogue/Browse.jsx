@@ -31,6 +31,7 @@ function SearchFilters({ query, reference, counts }) {
   function search(event) {
     event.preventDefault()
     const values = new URLSearchParams(new FormData(event.currentTarget))
+    if (query.has('areaRequestId')) values.set('areaRequestId', query.get('areaRequestId'))
     if (selected) values.set('categoryId', selected)
     navigate(browseHref(values))
   }
@@ -104,7 +105,7 @@ function CatalogueResults({ query, reference, retry }) {
   const suffix = query.toString()
   const { response, error } = useApiResource('/items' + (suffix ? '?' + suffix : ''))
   const items = response?.data ?? []
-  const filtered = ['q', 'categoryId', 'schoolId', 'locationId', 'type', 'since'].some((name) => query.has(name))
+  const filtered = ['q', 'categoryId', 'schoolId', 'locationId', 'areaRequestId', 'type', 'since'].some((name) => query.has(name))
   const cursor = query.get('cursor')
   const next = response?.pageInfo.nextCursor
 

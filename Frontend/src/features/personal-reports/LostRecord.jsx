@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import MatchList from './MatchList.jsx'
 import { activityDate } from '../activity/activityRoutes.js'
 import { ConfirmRecordAction, RecordError } from '../activity/RecordControls.jsx'
 import { RecordDates, RecordFacts, RecordHeader, RecordPhotos } from '../activity/RecordSummary.jsx'
@@ -158,6 +159,12 @@ export default function LostRecord({ record, endpoint, onSaved, reload }) {
       <h2>Photos</h2>
       <RecordPhotos photos={record.photos} />
     </section>
+    {record.history?.length > 0 && <section aria-label="Lost report history"><h2>Report history</h2><ul>
+      {record.history.map((entry, index) => <li key={index}>
+        {entry.action.split('.').at(-1).replaceAll('_', ' ')} · {activityDate(entry.createdAt)}
+      </li>)}
+    </ul></section>}
+    {record.status === 'OPEN' && <MatchList endpoint={endpoint} requestId={record.id} />}
     {mode === 'edit' && actions.includes('edit') ? <LostEdit record={record} endpoint={endpoint}
       onSaved={onSaved} reload={reload} cancel={() => setMode(null)} /> : <section aria-label="Lost report actions">
       <h2>Manage lost report</h2>

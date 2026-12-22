@@ -11,7 +11,7 @@ import './SignIn.css'
 export default function SignIn({ search }) {
   const { user, restoring, signIn } = useSession()
   const next = new URLSearchParams(search).get('next')
-  let destination = ['/activity', '/report?type=lost', '/report?type=found'].includes(next) ? next : '/home'
+  let destination = ['/activity', '/notifications', '/report?type=lost', '/report?type=found'].includes(next) ? next : '/home'
   if (next === '/browse' || next?.startsWith('/browse?')) {
     const filters = catalogueQuery(next.slice('/browse'.length))
     destination = browseHref(filters, filters.get('cursor'))
