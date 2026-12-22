@@ -10,3 +10,16 @@ export function useDeskCommand() {
 export function field(data, name) {
   return data.get(name)?.trim() || undefined
 }
+
+export function collectorInput(data, mode, account) {
+  if (mode === 'account') {
+    if (!account) throw new Error('Find a verified collector account first.')
+    return { recipientId: account.id }
+  }
+  return {
+    recipientName: field(data, 'recipientName'),
+    participantType: field(data, 'participantType'),
+    recipientIdType: field(data, 'recipientIdType'),
+    recipientIdNumber: field(data, 'recipientIdNumber'),
+  }
+}

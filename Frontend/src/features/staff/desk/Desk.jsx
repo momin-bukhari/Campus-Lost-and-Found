@@ -4,6 +4,9 @@ import AuditPage from '../audit/AuditPage.jsx'
 import RecordDetail from '../records/RecordDetail.jsx'
 import Records from '../records/Records.jsx'
 import { Tabs } from '../components/WorkspaceControls.jsx'
+import ClaimQueue from './ClaimQueue.jsx'
+import NewHandover from './NewHandover.jsx'
+import ReceiptDetail from './Receipt.jsx'
 import Dashboard from './Dashboard.jsx'
 import DeskIntake from './DeskIntake.jsx'
 import DeskPerson from './DeskPerson.jsx'
@@ -27,7 +30,7 @@ export default function Desk({ parts }) {
     {!deskId ? <p>{desks.length ? 'Choose a desk.' : 'No desks available.'}</p> : <>
       <Tabs>
         <a href={href}>Overview</a><a href={href + '/dropoffs'}>Drop-offs</a><a href={href + '/items'}>Item register</a>
-        <a href={href + '/losses'}>Lost requests</a><a href={href + '/handovers'}>Handovers</a>
+        <a href={href + '/losses'}>Lost requests</a><a href={href + '/claims'}>Claims</a><a href={href + '/handovers'}>Handovers</a>
         <a href={href + '/records'}>Records search</a><a href={href + '/audit'}>Audit</a>
       </Tabs>
       {!section && <Dashboard apiBase={apiBase} href={href} />}
@@ -37,8 +40,17 @@ export default function Desk({ parts }) {
       {section === 'items' && id === 'new' && <DeskIntake apiBase={apiBase} href={href} />}
       {section === 'items' && !id && <Inventory apiBase={apiBase} href={href} />}
       {section === 'records' && <Records apiBase={apiBase} href={href} />}
-      {['lost-requests', 'handovers'].includes(section) && !id && <Records apiBase={apiBase} href={href} kind={section} />}
-      {recordKinds.includes(section) && id && id !== 'new' && <RecordDetail apiBase={apiBase} kind={section} id={id} href={href} />}
+      {section === 'lost-requests' && !id && <Records apiBase={apiBase} href={href} kind={section} />}
+      {section === 'claims' && <ClaimQueue apiBase={apiBase} href={href} />}
+      {section === 'handovers' && !id && <>
+        <p><a href={href + '/handovers/new'}>Record pickup</a></p>
+        <ClaimQueue apiBase={apiBase} href={href} schedule />
+        <h2>Completed and reversed handovers</h2>
+        <Records apiBase={apiBase} href={href} kind={section} />
+      </>}
+      {section === 'handovers' && id === 'new' && <NewHandover apiBase={apiBase} href={href} />}
+      {section === 'handovers' && id && id !== 'new' && <ReceiptDetail apiBase={apiBase} href={href} id={id} />}
+      {section !== 'handovers' && recordKinds.includes(section) && id && id !== 'new' && <RecordDetail apiBase={apiBase} kind={section} id={id} href={href} />}
     </>}
   </>
 }

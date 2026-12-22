@@ -33,3 +33,9 @@
   body:has(.staff-tag) .staff-workspace > :not(.staff-print-record) { display: none; }
   body:has(.staff-tag) .staff-print-record > :not(.staff-tag) { display: none; }
 }
+.staff-claims { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .75rem; }
+.staff-claims > section { padding: .75rem; border: 1px solid #c8ddd6; border-radius: .5rem; overflow-wrap: anywhere; }
+@media print {
+  body:has(.staff-print-receipt) .staff-workspace > :not(.staff-print-receipt):not(:has(.staff-print-receipt)) { display: none; }
+  body:has(.staff-print-receipt) .staff-receipt-actions { display: none; }
+}
