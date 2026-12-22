@@ -5,6 +5,7 @@ import RecordDetail from '../records/RecordDetail.jsx'
 import Records from '../records/Records.jsx'
 import { Tabs } from '../components/WorkspaceControls.jsx'
 import Dashboard from './Dashboard.jsx'
+import DeskIntake from './DeskIntake.jsx'
 import DeskPerson from './DeskPerson.jsx'
 import Inventory from './Inventory.jsx'
 import { recordKinds } from '../workspace-utils.js'
@@ -33,10 +34,11 @@ export default function Desk({ parts }) {
       {section === 'audit' && <AuditPage apiBase={apiBase} />}
       {section === 'people' && id && <DeskPerson id={id} apiBase={apiBase} href={href} />}
       {section === 'dropoffs' && <Inventory apiBase={apiBase} href={href} pending />}
+      {section === 'items' && id === 'new' && <DeskIntake apiBase={apiBase} href={href} />}
       {section === 'items' && !id && <Inventory apiBase={apiBase} href={href} />}
       {section === 'records' && <Records apiBase={apiBase} href={href} />}
       {['lost-requests', 'handovers'].includes(section) && !id && <Records apiBase={apiBase} href={href} kind={section} />}
-      {recordKinds.includes(section) && id && <RecordDetail apiBase={apiBase} kind={section} id={id} href={href} />}
+      {recordKinds.includes(section) && id && id !== 'new' && <RecordDetail apiBase={apiBase} kind={section} id={id} href={href} />}
     </>}
   </>
 }

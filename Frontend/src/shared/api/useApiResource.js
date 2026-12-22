@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useSession } from '../session/session.js'
 
-export function useApiResource(path) {
+export function useApiResource(path, revision = 0) {
   const { api, user } = useSession()
-  const key = path && user ? user.id + ':' + path : null
+  const key = path && user ? JSON.stringify([user.id, path, revision]) : null
   const [result, setResult] = useState(null)
 
   useEffect(() => {

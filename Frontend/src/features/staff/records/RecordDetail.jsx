@@ -1,11 +1,16 @@
+import { useState } from 'react'
+import { RecordPhotos } from '../../activity/RecordSummary.jsx'
+import VerifyDropoff from '../desk/VerifyDropoff.jsx'
 import Resource from '../components/Resource.jsx'
 import { PrintButton } from '../components/WorkspaceControls.jsx'
 import { formatDate, title } from '../workspace-utils.js'
 
 export default function RecordDetail({ apiBase, kind, id, href }) {
+  const [revision, setRevision] = useState(0)
+  const reload = () => setRevision((value) => value + 1)
   const campus = apiBase === '/super'
   const endpoint = apiBase + (campus ? '/records' : '') + '/' + kind + '/' + id
-  return <Resource path={endpoint}>{(row) => <>
+  return <Resource path={endpoint} revision={revision}>{(row) => <>
     <div className="staff-print-record">
       <h2>{row.referenceNumber ?? row.foundItem?.referenceNumber ?? row.id}</h2>
       {row.status && <p>{title(row.status)} · {row.category?.name ?? 'General'}</p>}
@@ -19,6 +24,16 @@ export default function RecordDetail({ apiBase, kind, id, href }) {
       {row.filedAtDesk && <p><a href={'/desk/' + row.filedAtDesk.id}>Filing desk · {row.filedAtDesk.name}</a></p>}
       {row.servedDesks?.map((desk) => <p key={desk.id}><a href={'/desk/' + desk.id}>{desk.name}</a></p>)}
     </div>
+    {!campus && kind === 'items' && <section>
+      <h3>Item photos</h3>
+      <RecordPhotos photos={row.photos} />
+      {row.verificationHistory?.length > 0 && <ul aria-label="Verification history">
+        {row.verificationHistory.map((entry) => <li key={entry.id}>
+          {title(entry.action.split('.').at(-1))} · {formatDate(entry.createdAt)}
+        </li>)}
+      </ul>}
+      {row.status === 'PENDING_DESK' && <VerifyDropoff endpoint={endpoint} row={row} reload={reload} />}
+    </section>}
     <div className="staff-controls"><PrintButton>{row.physicalTag ? 'Print tag' : 'Print record'}</PrintButton>
       <a href={(campus ? '/setup' : href) + '/audit?subjectId=' + id}>Audit history</a>
     </div>
