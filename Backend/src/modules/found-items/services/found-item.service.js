@@ -1,3 +1,4 @@
+import { reviewedCategory } from "../../../services/classification/photo-suggestion.js";
 import { prisma } from "../../../config/prisma.js";
 import { AppError } from "../../../middleware/errors.js";
 import { replayCommand, runSerializableCommand, saveCommand } from "../../../services/command-replay.js";
@@ -82,6 +83,7 @@ export const foundItemService = {
       const record = await persistFoundIntake(tx, {
         actorId: user.id, photoHandles: input.photoHandles, now,
         data: {
+          ...await reviewedCategory(tx, input.categoryId, input.photoHandles[0]),
           finderId: user.id,
           filedById: user.id,
           foundLocationId: input.foundLocationId,

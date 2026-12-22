@@ -13,7 +13,10 @@ function formatTime(value, fallback = 'Not provided') {
 export default function ReportReview({ type, draft, categoryName, areaName, foundLocationName, deskName, onStepChange, busy, photos }) {
   const details = type === 'found' ? [
     [{ label: 'Report type', value: 'Found item' }],
-    [{ label: 'Description', value: draft.description || 'Not provided' }],
+    [
+      { label: 'Category', value: categoryName || 'Classify after submission' },
+      { label: 'Description', value: draft.description || 'Not provided' },
+    ],
     [
       { label: 'Original found location', value: foundLocationName },
       { label: 'Found date and time', value: formatTime(draft.foundAt, 'Time of submission') },

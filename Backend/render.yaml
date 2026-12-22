@@ -5,14 +5,18 @@ services:
     runtime: node
     plan: free
     rootDir: Backend
-    buildCommand: npm ci --include=dev && npm run db:generate && npm run db:migrate
-    startCommand: npm start
+    buildCommand: npm ci --include=dev && npm run db:generate && npm run model:cache && npm run db:migrate
+    startCommand: node src/server.js
     healthCheckPath: /health
     envVars:
       - key: NODE_VERSION
         value: "22.22.1"
       - key: NODE_ENV
         value: production
+      - key: MALLOC_ARENA_MAX
+        value: "2"
+      - key: MALLOC_TRIM_THRESHOLD_
+        value: "65536"
       - key: HOST
         value: "0.0.0.0"
       - key: DATABASE_URL

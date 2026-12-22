@@ -54,7 +54,7 @@ Embedding-based image similarity and editable email templates are deferred.
 
 ### Render API
 
-Create a **Blueprint** from this repository and set **Blueprint Path** to [`Backend/render.yaml`](Backend/render.yaml). The Blueprint sets the service root to `Backend`, generates the Prisma client, applies the checked-in migrations to Supabase during build, and checks `/health`. The `foundry-api` service uses the Free plan and binds to `0.0.0.0` on Render's `PORT`.
+Create a **Blueprint** from this repository and set **Blueprint Path** to [`Backend/render.yaml`](Backend/render.yaml). The Blueprint sets the service root to `Backend`, generates the Prisma client, downloads and verifies the pinned CLIP model, applies the checked-in migrations to Supabase during build, and checks `/health`. The `foundry-api` service uses the Free plan and binds to `0.0.0.0` on Render's `PORT`.
 
 Use the existing credentials from the Git-ignored `Backend/.env` in Render's environment settings. Render receives only the variables you configure there. Use the existing hosted Supabase values and set `APP_ORIGIN` to the deployed frontend.
 
@@ -66,7 +66,7 @@ Use the existing credentials from the Git-ignored `Backend/.env` in Render's env
 | `APP_ORIGIN` | The exact public Vercel HTTPS origin, such as `https://your-project.vercel.app`. Use the domain users will visit. |
 | `SUPABASE_URL`, `SUPABASE_STORAGE_BUCKET`, `SUPABASE_SECRET_KEY` | Supabase project URL, private photo bucket name, and server-side secret key. This keeps uploads available across Render redeploys. |
 
-Use the service URL to verify `https://<render-service>.onrender.com/health`, then follow [staff setup](#staff-setup) against the deployed database. For signup verification, password reset, and staff invitations, run `npm run worker:email` as a Render background worker with root `Backend`, build command `npm ci --include=dev && npm run db:generate`, the same database URLs, `JWT_SECRET` and `APP_ORIGIN`, plus `NODE_ENV=production`, `MAIL_FROM` and `RESEND_API_KEY`. Add classification and upload-cleanup workers with `npm run worker:classification` and `npm run worker:uploads` using the same build, backend database, JWT and photo-storage settings. Background workers are separate from the Free web service.
+Use the service URL to verify `https://<render-service>.onrender.com/health`, then follow [staff setup](#staff-setup) against the deployed database. For signup verification, password reset, and staff invitations, run `npm run worker:email` as a Render background worker with root `Backend`, build command `npm ci --include=dev && npm run db:generate`, the same database URLs, `JWT_SECRET` and `APP_ORIGIN`, plus `NODE_ENV=production`, `MAIL_FROM` and `RESEND_API_KEY`. Use `npm run worker:uploads` for separate upload cleanup. Photo classification runs inside the web service by default.
 
 ### Vercel frontend
 
@@ -168,9 +168,17 @@ Use a verified sending domain and a Resend API key with sending access. Set `RES
 
 Start `npm run worker:email` from `Backend/` alongside the API. The worker processes queued account verification and password reset emails, live match notification jobs, finder outcome emails, and lost-request reminders. It checks loss deadlines and pending drop-off age daily and reports live listing counts hourly. To check real delivery, create an account using a test mailbox, open the verification email, confirm in the browser, and sign in. Then use **Forgot password?**, open that email, set a new password, and sign in with it. Real email delivery has not yet been verified.
 
-## Found-item classification
+## Photo suggestions and found-item classification
 
-Run `npm run worker:classification` from `Backend/` with the same database and private photo storage settings as the API. The worker uses a pinned CLIP model on CPU. The first start downloads model files from Hugging Face. Set `CLASSIFICATION_MODEL_CACHE` to a persistent directory to reuse that download, and set `CLASSIFICATION_OFFLINE=true` once the cache is populated if the worker runs without internet access. The model receives sanitized thumbnails locally. Photos stay in the application environment. Confirmed classifications can generate matches as soon as the email worker processes the resulting job. [CLIP model](https://huggingface.co/Xenova/clip-vit-base-patch32)
+Start the backend normally with `npm start` or `npm run local:dev`. The API checks for queued work and loads CLIP in a child process managed by the API when needed. It processes one job at a time and releases the model after about 15 seconds of inactivity. The API and classifier share the same database and photo storage settings.
+
+The Render Blueprint runs `npm run model:cache` during build. For an existing manually configured service, use `npm ci --include=dev && npm run db:generate && npm run model:cache && npm run db:migrate` as the build command and `node src/server.js` as the start command. The Blueprint also sets `MALLOC_ARENA_MAX=2` and `MALLOC_TRIM_THRESHOLD_=65536` to reduce retained memory on Linux. Check memory under load, especially when uploads or logins overlap classification.
+
+On the Item details step of a lost or found report, the first uploaded photo is used for suggestions. Wait for the model score, review the category and short item description, then enter the location and circumstances and review the report before submitting. Low scores, missing categories and timeouts leave manual entry available. Found reports submitted without a category use the original background classification flow.
+
+To check inference from `Backend/`, run `npm run model:cache`, then `node --test tests/integration/clip-offline.js`. This test uses the cached text and image encoders and verifies a restart with network access disabled for CLIP.
+
+For a dedicated worker instead, set `CLASSIFICATION_EMBEDDED=false` on the API and run `npm run worker:classification` with matching database and storage settings. Without a cached model, the first classification downloads files from Hugging Face and may exceed the form's 30-second wait. Set `CLASSIFICATION_MODEL_CACHE` to a persistent directory to reuse that download, and set `CLASSIFICATION_OFFLINE=true` once the cache is populated if the worker runs without internet access. The model receives sanitized thumbnails locally. Photos stay in the application environment. Confirmed classifications can generate matches as soon as the email worker processes the resulting job. [CLIP model](https://huggingface.co/Xenova/clip-vit-base-patch32)
 
 ## Private photos
 

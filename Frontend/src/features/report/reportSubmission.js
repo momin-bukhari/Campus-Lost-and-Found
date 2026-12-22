@@ -22,6 +22,7 @@ export function validFoundTime(value, now = Date.now()) {
 
 export function foundItemInput(draft, photoHandles) {
   return {
+    ...(draft.categoryId ? { categoryId: draft.categoryId } : {}),
     foundLocationId: draft.foundLocationId,
     foundAt: draft.foundAt ? new Date(draft.foundAt).toISOString() : undefined,
     description: draft.description.trim() || undefined,
@@ -29,5 +30,14 @@ export function foundItemInput(draft, photoHandles) {
     disposition: draft.disposition,
     photoHandles,
     ...(draft.disposition === 'DROP_OFF' ? { deskId: draft.deskId, handInMethod: draft.handInMethod } : {}),
+  }
+}
+
+export function withPhotoSuggestion(draft, suggestion, categories) {
+  if (suggestion?.status !== 'ready' || !categories.some(({ id }) => id === suggestion.categoryId)) return draft
+  return {
+    ...draft,
+    categoryId: draft.categoryId ?? suggestion.categoryId,
+    description: draft.description ?? (draft.categoryId !== undefined && draft.categoryId !== suggestion.categoryId ? '' : suggestion.description),
   }
 }

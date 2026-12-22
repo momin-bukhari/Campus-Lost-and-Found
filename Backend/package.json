@@ -10,6 +10,7 @@
     "local:dev": "node --env-file=.env.local --watch src/server.js",
     "start": "node src/server.js",
     "worker:email": "node src/jobs/email-worker.js",
+    "model:cache": "node src/jobs/cache-classifier.js",
     "worker:classification": "node src/jobs/classification-worker.js",
     "worker:uploads": "node src/jobs/cleanup-uploads.js --watch",
     "uploads:cleanup": "node src/jobs/cleanup-uploads.js",
@@ -31,6 +32,7 @@
     "libheif-js": "^1.23.7",
     "morgan": "^1.12.1",
     "multer": "^2.5.0",
+    "onnxruntime-node": "1.21.0",
     "sharp": "^0.35.6",
     "zod": "^3.24.2"
   },

@@ -1,7 +1,7 @@
-import { Worker } from "node:worker_threads";
+import { fork } from "node:child_process";
 
 const modelStartupMs = 180_000;
-const inferenceMs = 10_000;
+const inferenceMs = 35_000;
 
 function responseFrom(worker, timeoutMs, request) {
   return new Promise((resolve, reject) => {
@@ -21,7 +21,7 @@ function responseFrom(worker, timeoutMs, request) {
     worker.once("exit", exited);
     if (request) {
       try {
-        worker.postMessage(request);
+        worker.send(request);
       } catch (error) {
         finish(error);
       }
@@ -37,12 +37,28 @@ export function createClipClassifier({ cacheDirectory, offline = false } = {}) {
     const current = worker;
     worker = undefined;
     startup = undefined;
-    if (current) await current.terminate();
+    if (current && current.exitCode === null && current.signalCode === null) {
+      await new Promise((resolve) => {
+        current.once("exit", resolve);
+        current.kill();
+      });
+    }
   }
 
   async function prepare() {
     if (!startup) {
-      const current = new Worker(new URL("./clip-thread.js", import.meta.url), { workerData: { cacheDirectory, offline } });
+      // Native ONNX bindings cannot reliably reload in a replacement worker thread.
+      // A short-lived child returns all native allocations to the OS on idle.
+      const current = fork(new URL("./clip-process.js", import.meta.url), [], {
+        execArgv: [], serialization: "advanced",
+        env: {
+          CLASSIFICATION_MODEL_CACHE: cacheDirectory ?? "",
+          CLASSIFICATION_OFFLINE: String(offline),
+          MALLOC_ARENA_MAX: "2", MALLOC_TRIM_THRESHOLD_: "65536", MALLOC_MMAP_THRESHOLD_: "32768",
+          ...Object.fromEntries(["PATH", "HOME", "SystemRoot", "NODE_EXTRA_CA_CERTS", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY"]
+            .filter((key) => process.env[key]).map((key) => [key, process.env[key]])),
+        },
+      });
       worker = current;
       current.on("error", () => { /* Pending requests handle this event. */ });
       current.once("exit", () => {

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { navigate } from '../../app/navigation.js'
 import FoundReportFields from './FoundReportFields.jsx'
 import ReportReceipt from './ReportReceipt.jsx'
-import { dispositions, foundItemInput, handInMethods, reportTitle, validFoundTime } from './reportSubmission.js'
+import { dispositions, foundItemInput, handInMethods, reportTitle, validFoundTime, withPhotoSuggestion } from './reportSubmission.js'
 import PhotoUpload from '../../shared/photos/PhotoUpload.jsx'
 import { useApiResource } from '../../shared/api/useApiResource.js'
 import { usePhotoUploads } from '../../shared/photos/usePhotoUploads.js'
@@ -11,11 +11,12 @@ import { useSession } from '../../shared/session/session.js'
 import { steps } from './steps.js'
 import ReportSteps from './ReportSteps.jsx'
 import { ItemDescription, ItemDetails, ReportType, WhenAndWhere } from './ReportFields.jsx'
+import { usePhotoSuggestion } from './usePhotoSuggestion.js'
 import ReportReview from './ReportReview.jsx'
 
 const initialDrafts = {
-  lost: { categoryId: '', area: '', description: '', proofDetail: '', approximateLoss: '' },
-  found: { description: '', foundLocationId: '', foundAt: '', locationNote: '', disposition: '', deskId: '', handInMethod: '' },
+  lost: { area: '', proofDetail: '', approximateLoss: '' },
+  found: { foundLocationId: '', foundAt: '', locationNote: '', disposition: '', deskId: '', handInMethod: '' },
 }
 const firstStep = { step: 0, furthest: 0 }
 
@@ -38,7 +39,6 @@ export default function ReportWizard({ type, sourceItem }) {
   const submission = useRef({})
   const [progress, setProgress] = useState({})
   const [drafts, setDrafts] = useState(initialDrafts)
-  const draft = drafts[type]
   const receipt = receipts[type]
   const submitError = submitErrors[type]
   const { step, furthest } = progress[type] ?? firstStep
@@ -47,6 +47,9 @@ export default function ReportWizard({ type, sourceItem }) {
   const focusHeading = useRef(false)
   const isReview = step === steps.length - 1
   const { categories = [], schools = [], locations = [], desks = [] } = reference ?? {}
+  const suggestion = usePhotoSuggestion(uploads.photos[0]?.staged?.handle, step === 1 && !receipt)
+  const suggestedName = categories.find(({ id }) => id === suggestion?.categoryId)?.name
+  const draft = { categoryId: '', description: '', ...withPhotoSuggestion(drafts[type], suggestion, categories) }
   const missingOptions = found ? !locations.length : !categories.length || (!schools.length && !locations.length)
   const noOptions = found ? step === 2 && !locations.length
     : (step === 1 && !categories.length) || (step === 2 && !schools.length && !locations.length)
@@ -202,10 +205,25 @@ export default function ReportWizard({ type, sourceItem }) {
             )}
             {step === 0 && <ReportType type={type} onChange={changeType} />}
             {step === 1 && <>
-              {found
-                ? <ItemDescription description={draft.description} onFieldChange={updateField} />
-                : <ItemDetails draft={draft} onFieldChange={updateField} categories={categories} />}
               <PhotoUpload uploads={uploads} label={found ? 'Photos (required)' : 'Photos (optional)'} />
+              <p className="form-notice" role="status">
+                {!suggestion ? 'Add a photo for category and description suggestions.'
+                  : suggestion.status === 'pending' ? 'Checking the first photo… You can also enter details manually.'
+                  : suggestion.status === 'unavailable' || !suggestedName ? 'Photo suggestions are unavailable. Enter details manually.'
+                  : suggestion.status === 'uncertain' ? 'The photo was unclear. Please choose the category yourself.'
+                  : <>First photo suggests <strong>{suggestedName}</strong> ({Math.round(suggestion.score * 100)}% model score).
+                    {' '}Review the category and description before continuing.</>}
+              </p>
+              {found ? <>
+                <div className="field">
+                  <label htmlFor="category">Category (optional)</label>
+                  <select id="category" name="categoryId" value={draft.categoryId} onChange={updateField}>
+                    <option value="">Classify after submission</option>
+                    {categories.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+                  </select>
+                </div>
+                <ItemDescription description={draft.description} onFieldChange={updateField} />
+              </> : <ItemDetails draft={draft} onFieldChange={updateField} categories={categories} />}
             </>}
             {step === 2 && (found
               ? <FoundReportFields draft={draft} onFieldChange={updateField} locations={locations} desks={desks} />
@@ -233,7 +251,7 @@ export default function ReportWizard({ type, sourceItem }) {
                 </button>
               ) : (
                 <button type="submit" className="btn" disabled={noOptions}>
-                  Continue <Icon name="arrow" size={16} />
+                  {step === 1 && (photosPending || suggestion?.status === 'pending') ? 'Continue without suggestions' : 'Continue'} <Icon name="arrow" size={16} />
                 </button>
               )}
             </div>

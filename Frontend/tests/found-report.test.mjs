@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { foundItemInput, reportTitle, reportType, validFoundTime } from '../src/features/report/reportSubmission.js'
+import { foundItemInput, reportTitle, reportType, validFoundTime, withPhotoSuggestion } from '../src/features/report/reportSubmission.js'
 
 const draft = {
   foundLocationId: 'original-location',
@@ -47,4 +47,17 @@ test('known report types choose the corresponding title and preserve the lost de
   assert.equal(reportTitle(reportType('?type=found')), 'Report a found item')
   assert.equal(reportTitle(reportType('?type=lost')), 'Report a lost item')
   assert.equal(reportType('?type=unknown'), 'lost')
+})
+
+test('photo details follow the current upload and preserve manual edits, including cleared fields', () => {
+  const categories = [{ id: 'keys' }]
+  const suggestion = { status: 'ready', categoryId: 'keys', description: 'Keys' }
+  const filled = withPhotoSuggestion({}, suggestion, categories)
+  assert.equal(foundItemInput({ ...draft, ...filled }, ['photo']).categoryId, 'keys')
+  assert.equal(filled.description, 'Keys')
+  const manual = { categoryId: 'other', description: '' }
+  assert.deepEqual(withPhotoSuggestion(manual, suggestion, categories), manual)
+  assert.deepEqual(withPhotoSuggestion({}, null, categories), {})
+  assert.deepEqual(withPhotoSuggestion({}, { ...suggestion, status: 'uncertain' }, categories), {})
+  assert.deepEqual(withPhotoSuggestion({}, suggestion, []), {})
 })

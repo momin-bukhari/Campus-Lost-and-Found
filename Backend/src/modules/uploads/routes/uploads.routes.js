@@ -1,3 +1,4 @@
+import { requestSuggestion } from "../../../services/classification/photo-suggestion.js";
 import { Router } from "express";
 import multer from "multer";
 import { z } from "zod";
@@ -51,6 +52,12 @@ export function createUploadRouter({ db = prisma, store = createPhotoStore() } =
     } finally {
       activeUploads--;
     }
+  });
+
+  router.post("/uploads/:id/suggestion", authenticate, authorized, requireActive, validate(photoParams, "params"), async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    const data = await requestSuggestion(db, req.user.id, req.params.id.toLowerCase());
+    res.json({ data });
   });
 
   router.get("/photos/:id", authenticate, authorized, validate(photoParams, "params"), validate(photoQuery, "query"), async (req, res) => {

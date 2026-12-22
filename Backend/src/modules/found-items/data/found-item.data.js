@@ -83,6 +83,6 @@ export async function persistFoundIntake(tx, { data, photoHandles, actorId, now 
   for (const [index, handle] of photoHandles.entries()) {
     await attachStagedPhoto(tx, { handle, uploaderId: actorId, purpose: "FOUND", parentId: record.id, slot: index + 1, now });
   }
-  await queueClassification(tx, record);
+  if (!data.categoryId) await queueClassification(tx, record);
   return record;
 }

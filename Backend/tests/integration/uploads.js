@@ -93,6 +93,31 @@ describe("private photos with PostgreSQL", () => {
     return `/photos/${id}${query}`;
   }
 
+  it("suggests details only to the uploader and preserves their reviewed category", async () => {
+    const { createFoundItemClassificationWorker } = await import("../../src/jobs/found-item-classification.js");
+    const { handle } = await json(await upload(reporter, "found"), 201);
+    const suggest = (token) => api("/uploads/" + handle + "/suggestion", { token, method: "POST" });
+    assert.equal((await suggest(sharedOperator)).status, 422);
+    assert.equal((await json(await suggest(reporter), 200)).status, "pending");
+    const processJob = createFoundItemClassificationWorker({
+      db, store, classify: async () => ({ label: fixtures.category.name, score: 0.95, model: "test" }),
+    });
+    assert.equal((await processJob()).outcome, "suggested");
+    const result = await json(await suggest(reporter), 200);
+    assert.equal(result.status, "ready");
+    assert.equal(result.categoryId, fixtures.category.id);
+    const category = await db.category.create({ data: { name: "Reviewed category" } });
+    const report = await json(await api("/found-items", {
+      token: reporter, method: "POST", key: randomUUID(),
+      body: { disposition: "IN_PLACE", photoHandles: [handle], foundLocationId: fixtures.lossLocation.id,
+        categoryId: category.id, description: "Reviewed description" },
+    }), 201);
+    assert.equal(report.category.id, category.id);
+    assert.equal(report.classificationStatus, "CLASSIFIED");
+    assert.equal((await suggest(reporter)).status, 422);
+    assert.equal(await db.outboxJob.count({ where: { kind: "CLASSIFY_FOUND_ITEM", eventKey: { startsWith: "found-item.classify:" + report.id } } }), 0);
+  });
+
   it("sanitizes photos and enforces ownership, desk assignment, purpose and idempotent consumption", async () => {
     assert.equal((await upload(undefined)).status, 401);
     assert.equal((await upload(restricted)).status, 403);

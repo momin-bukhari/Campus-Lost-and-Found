@@ -23,9 +23,10 @@ export const foundIntakeFields = {
 };
 
 export const createFoundItem = z.discriminatedUnion("disposition", [
-  z.object({ ...foundIntakeFields, disposition: z.literal("IN_PLACE") }).strict(),
+  z.object({ ...foundIntakeFields, categoryId: uuid.optional(), disposition: z.literal("IN_PLACE") }).strict(),
   z.object({
     ...foundIntakeFields,
+    categoryId: uuid.optional(),
     disposition: z.literal("DROP_OFF"),
     deskId: uuid,
     handInMethod: z.enum(["HAND_TO_ADMIN", "LEFT_UNATTENDED"]),

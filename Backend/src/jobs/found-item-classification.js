@@ -1,8 +1,9 @@
+import { suggestionKind, suggestDetails } from "../services/classification/photo-suggestion.js";
 import { runSerializableCommand } from "../services/command-replay.js";
 import { leaseOutboxJob } from "./outbox-lease.js";
 
 const retryDelays = [30_000, 120_000, 480_000];
-const jobKind = ["CLASSIFY_FOUND_ITEM"];
+export const classificationKinds = ["CLASSIFY_FOUND_ITEM", suggestionKind];
 const activeCategorySelect = { id: true, name: true };
 
 function eligible(item, photoRevision) {
@@ -12,7 +13,7 @@ function eligible(item, photoRevision) {
 
 export function createFoundItemClassificationWorker({ db, store, classify, now = () => new Date() }) {
   return async function processJob() {
-    const job = await leaseOutboxJob(db, jobKind, now());
+    const job = await leaseOutboxJob(db, classificationKinds, now());
     if (!job) return null;
     const { foundItemId, photoRevision } = job.payload;
     const whereLease = { id: job.id, leaseToken: job.leaseToken, status: "QUEUED" };
@@ -35,6 +36,18 @@ export function createFoundItemClassificationWorker({ db, store, classify, now =
         ...(delay ? { nextAttemptAt: new Date(now().getTime() + delay) } : {
           status: "FAILED", payload: { foundItemId, photoRevision, reason },
         }),
+      });
+    }
+
+    if (job.kind === suggestionKind) {
+      let payload;
+      try {
+        payload = await suggestDetails({ db, store, classify, handle: job.payload.handle, now: now() });
+      } catch {
+        // Suggestions are optional. Keep manual reporting available on inference failures.
+      }
+      return settle(db, payload ? "suggested" : "unavailable", {
+        status: payload ? "COMPLETED" : "FAILED", completedAt: now(), payload: payload ?? {},
       });
     }
 
