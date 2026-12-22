@@ -1,6 +1,6 @@
 import { foundReference } from "../../found-items/data/found-item.data.js";
 import { catalogueCard, catalogueSelect, visibleItemWhere } from "../../matching/services/catalogue.js";
-import { eligibleItems, matchLossSelect, openLossWhere } from "../../matching/services/matches.js";
+import { countReporterMatches, matchLossSelect, openLossWhere } from "../../matching/services/matches.js";
 import { inboxCard, inboxSelect } from "../../notifications/services/inbox.js";
 import { lossReference } from "../../lost-requests/services/lost-request-presenter.js";
 import { activityCursor, claimStates, findStates, lossStates } from "../validation/activity.validation.js";
@@ -98,41 +98,41 @@ export async function getActivity(db, userId, query, now) {
 }
 
 export async function getDashboard(db, userId, now) {
-  return db.$transaction(async (tx) => {
-    const open = { requesterId: userId, ...openLossWhere(now) };
-    const active = { finderId: userId, ...activeFind(now) };
-    const visible = visibleItemWhere(now);
-    const [openLosses, activeFinds, activeClaims, collectedItems, requests, inbox, attention, latest, verified] = await Promise.all([
-      tx.lostRequest.count({ where: open }),
-      tx.foundItem.count({ where: active }),
-      tx.claim.count({ where: { reporterId: userId, status: "ACTIVE" } }),
-      tx.handover.count({ where: { recipientId: userId, reversedAt: null } }),
-      tx.lostRequest.findMany({ where: open, select: { ...matchLossSelect, ...reportSelect }, orderBy, take: 3 }),
-      tx.inboxEntry.findMany({ where: { userId, readAt: null }, select: inboxSelect, orderBy, take: 5 }),
-      tx.foundItem.findMany({
-        where: { finderId: userId, status: { in: ["PENDING_DESK", "NOT_FOUND_AT_DESK"] } },
-        select: reportSelect, orderBy, take: 5,
-      }),
-      tx.foundItem.findMany({ where: visible, select: catalogueSelect, orderBy: [{ foundAt: "desc" }, { id: "desc" }], take: 6 }),
-      tx.foundItem.findMany({
-        where: { ...visible, status: "HELD_AT_DESK" }, select: catalogueSelect,
-        orderBy: [{ foundAt: "desc" }, { id: "desc" }], take: 6,
-      }),
-    ]);
-    const openRequests = await Promise.all(requests.map(async (row) => ({
-      id: row.id, category: row.category, referenceNumber: lossReference(row.referenceNumber), expiresAt: row.expiresAt,
-      matchCount: (await eligibleItems(tx, row, now)).length,
-      matchesLink: `/lost-requests/${row.id}/matches`,
-    })));
-    return {
-      counts: { openLosses, activeFinds, activeClaims, collectedItems },
-      openRequests,
-      unreadNotices: inbox.map(inboxCard),
-      reportsNeedingAttention: attention.map((row) => ({ id: row.id, status: row.status, ...sources.FIND.card(row) })),
-      latestFinds: latest.map(catalogueCard),
-      verifiedFinds: verified.map(catalogueCard),
-    };
-  }, readOptions);
+  const open = { requesterId: userId, ...openLossWhere(now) };
+  const active = { finderId: userId, ...activeFind(now) };
+  const visible = visibleItemWhere(now);
+  const requests = db.lostRequest.findMany({
+    where: open, select: { ...matchLossSelect, ...reportSelect }, orderBy, take: 3,
+  }).then((rows) => Promise.all(rows.map(async (row) => ({
+    id: row.id, category: row.category, referenceNumber: lossReference(row.referenceNumber), expiresAt: row.expiresAt,
+    matchCount: await countReporterMatches(db, row, now),
+    matchesLink: `/lost-requests/${row.id}/matches`,
+  }))));
+  const [openLosses, activeFinds, activeClaims, collectedItems, openRequests, inbox, attention, latest, verified] = await Promise.all([
+    db.lostRequest.count({ where: open }),
+    db.foundItem.count({ where: active }),
+    db.claim.count({ where: { reporterId: userId, status: "ACTIVE" } }),
+    db.handover.count({ where: { recipientId: userId, reversedAt: null } }),
+    requests,
+    db.inboxEntry.findMany({ where: { userId, readAt: null }, select: inboxSelect, orderBy, take: 5 }),
+    db.foundItem.findMany({
+      where: { finderId: userId, status: { in: ["PENDING_DESK", "NOT_FOUND_AT_DESK"] } },
+      select: reportSelect, orderBy, take: 5,
+    }),
+    db.foundItem.findMany({ where: visible, select: catalogueSelect, orderBy: [{ foundAt: "desc" }, { id: "desc" }], take: 6 }),
+    db.foundItem.findMany({
+      where: { ...visible, status: "HELD_AT_DESK" }, select: catalogueSelect,
+      orderBy: [{ foundAt: "desc" }, { id: "desc" }], take: 6,
+    }),
+  ]);
+  return {
+    counts: { openLosses, activeFinds, activeClaims, collectedItems },
+    openRequests,
+    unreadNotices: inbox.map(inboxCard),
+    reportsNeedingAttention: attention.map((row) => ({ id: row.id, status: row.status, ...sources.FIND.card(row) })),
+    latestFinds: latest.map(catalogueCard),
+    verifiedFinds: verified.map(catalogueCard),
+  };
 }
 
 export async function getPublicSummary(db, now) {

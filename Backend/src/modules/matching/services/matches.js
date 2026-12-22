@@ -37,13 +37,31 @@ function activeLoss(loss, now) {
   return loss.status === "OPEN" && loss.expiresAt > now && loss.requester?.status !== "DISABLED";
 }
 
+function matchingItemWhere(loss, now) {
+  return {
+    categoryId: loss.categoryId, ...visibleItemWhere(now),
+    dismissals: { none: { lostRequestId: loss.id } },
+  };
+}
+
+export async function countReporterMatches(db, loss, now) {
+  if (!activeLoss(loss, now)) return 0;
+  return db.foundItem.count({
+    where: {
+      ...matchingItemWhere(loss, now),
+      AND: [areaItemWhere(loss.areas), {
+        OR: [{ finderId: null }, { finderId: { not: loss.requesterId } }],
+      }],
+    },
+  });
+}
+
 export async function eligibleItems(db, loss, now, scope = {}, itemId) {
   if (!activeLoss(loss, now)) return [];
   const items = await db.foundItem.findMany({
     where: {
-      id: itemId, categoryId: loss.categoryId, ...visibleItemWhere(now),
+      id: itemId, ...matchingItemWhere(loss, now),
       AND: [scope, areaItemWhere(loss.areas)],
-      dismissals: { none: { lostRequestId: loss.id } },
     },
     select: matchItemSelect,
   });

@@ -113,8 +113,14 @@ describe("matching, delivery and reporter activity with PostgreSQL", () => {
 
     const dismiss = `/lost-requests/${schoolLoss.body.data.id}/dismiss-match`;
     for (let i = 0; i < 2; i++) assert.equal((await request(dismiss, reporterToken, { itemId: item.id })).status, 204);
-    assert.ok(!(await request(`/lost-requests/${schoolLoss.body.data.id}/matches`, reporterToken)).body.data.items
-      .some(({ id }) => id === item.id));
+    await reportItem({ finderId: fixtures.reporter.id });
+    const walkInItem = await reportItem({ finderId: null });
+    const matches = await request(`/lost-requests/${schoolLoss.body.data.id}/matches`, reporterToken);
+    assert.deepEqual(new Set(matches.body.data.items.map(({ id }) => id)), new Set([outsideCustody.id, walkInItem.id]));
+    const dashboard = await request("/me/dashboard", reporterToken);
+    assert.equal(dashboard.status, 200);
+    const openRequest = dashboard.body.data.openRequests.find(({ id }) => id === schoolLoss.body.data.id);
+    assert.equal(openRequest.matchCount, matches.body.data.items.length);
   });
 
   it("groups a normalized recipient, recovers leases, suppresses seen items and revalidates visibility", async () => {
