@@ -24,7 +24,7 @@ export async function auditWhere(tx, scope, deskId, query) {
     }) : [],
   ]);
   const subjects = [includes("FOUND_ITEM", found), includes("LOST_REQUEST", lost)];
-  if (participantId) subjects.push(includes("Claim", claimed), includes("Handover", collected),
+  if (participantId) subjects.push(includes("Claim", claimed), includes("HANDOVER", collected),
     { subjectType: "USER", subjectId: participantId },
     { subjectType: "USER_FLAG", details: { path: ["participantId"], equals: participantId } });
   if (!deskId) return { ...base, OR: subjects };

@@ -587,6 +587,11 @@ describe("matching, delivery and reporter activity with PostgreSQL", () => {
     assert.deepEqual(outcomes.map(({ status }) => status).sort(), [201, 409]);
     const receipt = outcomes.find(({ status }) => status === 201).body.data;
     assert.equal(receipt.claimId, claim.id);
+    const audit = `/desks/${fixtures.sharedDesk.id}/audit?participantId=`;
+    const history = await request(audit + fixtures.reporter.id, deskToken);
+    assert.ok(history.body.data.some((row) => row.subjectId === receipt.id && row.action === "HANDOVER_COMPLETED"));
+    const unrelated = await request(audit + fixtures.restricted.id, deskToken);
+    assert.ok(!unrelated.body.data.some((row) => row.subjectId === receipt.id));
     assert.equal((await request(`/lost-requests/${loss.id}`, reporterToken)).body.data.status, "CLOSED_COLLECTED");
     const fix = { expectedVersion: receipt.item.version, recipientId: fixtures.restricted.id, reason: "Corrected verified collector" };
     const key = randomUUID();
