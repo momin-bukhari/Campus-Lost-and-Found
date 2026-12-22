@@ -8,11 +8,16 @@ import { formatDate } from '../workspace-utils.js'
 import { CollectorSelector, WalkInFields } from './Collector.jsx'
 
 export function Receipt({ row, href }) {
+  const reference = row.item?.referenceNumber
+  const itemReference = typeof reference === 'number'
+    ? 'FR-' + String(reference).padStart(5, '0')
+    : reference
+
   return <>
     <section className="staff-print-receipt">
       <h2>Pickup receipt</h2>
       <p>Receipt {row.id}</p>
-      <p>Item {row.item?.referenceNumber}</p>
+      <p>Item {itemReference}</p>
       <p>Collector {row.recipient?.name}</p>
       <p>Desk {row.item?.desk?.name}</p>
       <p>Recorded by {row.operator?.name} · {formatDate(row.handedOverAt)}</p>

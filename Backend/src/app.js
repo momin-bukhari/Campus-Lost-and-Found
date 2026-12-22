@@ -1,4 +1,5 @@
 import express from "express";
+import morgan from "morgan";
 import accountsRoutes from "./modules/admin/routes/accounts.routes.js";
 import setupRoutes from "./modules/admin/routes/setup.routes.js";
 import { campusRecordsRoutes, deskRecordsRoutes } from "./modules/admin/routes/records.routes.js";
@@ -18,12 +19,15 @@ import handoversRoutes from "./modules/handovers/routes/handovers.routes.js";
 import activityRoutes from "./modules/reporter-activity/routes/activity.routes.js";
 import matchingRoutes from "./modules/matching/routes/matching.routes.js";
 
+morgan.token("path", (req) => req.originalUrl.split("?", 1)[0]);
+
 export function createApp({ photoStore } = {}) {
   const app = express();
 
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
   app.use(requestId);
+  app.use(morgan(":method :path :status :response-time ms requestId=:res[x-request-id]"));
   app.use(express.json({ limit: "1mb" }));
   app.use("/api/v1", authRoutes);
   app.use("/api/v1", lostRequestRoutes);

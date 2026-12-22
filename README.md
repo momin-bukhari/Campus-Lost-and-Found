@@ -44,21 +44,19 @@ The desk workspace provides tag lookup, record and participant search, flags, pr
 
 The [MVP implementation plan](Backend/MVP-IMPLEMENTATION-PLAN.md) tracks the remaining end-to-end acceptance and release checks.
 
-- Run the browser walkthrough against a clean PostgreSQL database. Cover photo reports, desk verification, competing claims, pickup, receipts, correction, and scoped access.
+- Complete the browser acceptance walkthrough for competing claims, receipt correction, and scope across multiple desks.
 - Verify account verification, reset, invitation, and operational emails with a real test mailbox.
 - Verify workers, backups, and the same-origin HTTPS deployment in staging.
 
 Embedding-based image similarity and editable email templates are deferred.
 
-## Local setup on Fedora
+## Run the local demo
 
-You need Node.js 22.12 or newer, npm, Podman and OpenSSL. The commands below start from the repository root.
+Use Node.js 22.12 or newer, npm, OpenSSL, and a local PostgreSQL 16 instance. The example uses Podman. Replace `podman` with `docker` if your Docker daemon is available to your user. Run commands from the repository root unless noted.
 
-### 1. Start PostgreSQL
+### 1. Start PostgreSQL and create the local configuration
 
-If a suitable PostgreSQL container already exists, start it and set both database URLs in `Backend/.env` to its published local port and development database. Both URLs need `?schema=campus`.
-
-For a fresh setup, run this block once. It writes ignored local environment files with generated credentials and starts PostgreSQL 16 on loopback.
+Use this block once for a fresh installation. It creates ignored environment files and binds PostgreSQL to loopback.
 
 ```bash
 (
@@ -71,13 +69,22 @@ POSTGRES_USER=foundry
 POSTGRES_PASSWORD=${foundry_db_password}
 POSTGRES_DB=campus_lost_found
 EOF_PODMAN
-  cat > Backend/.env <<EOF_BACKEND
+  cat > Backend/.env.local <<EOF_BACKEND
 NODE_ENV=development
+HOST=127.0.0.1
 PORT=3000
 DATABASE_URL=${foundry_db_url}
 DIRECT_URL=${foundry_db_url}
 JWT_SECRET=$(openssl rand -hex 32)
 DEV_REPORTER_PASSWORD=$(openssl rand -hex 18)
+DEV_STAFF_PASSWORD=$(openssl rand -hex 18)
+APP_ORIGIN=http://localhost:5173
+MAIL_FROM=
+RESEND_API_KEY=
+SUPABASE_URL=
+SUPABASE_SECRET_KEY=
+SUPABASE_STORAGE_BUCKET=
+UPLOAD_ROOT=
 EOF_BACKEND
   podman run -d --name campus-lost-found-postgres \
     --env-file Backend/.env.podman \
@@ -87,26 +94,22 @@ EOF_BACKEND
 )
 ```
 
-On later runs, use `podman start campus-lost-found-postgres` if the container is stopped. The named volume retains the database. Check readiness with `podman exec campus-lost-found-postgres pg_isready -U foundry -d campus_lost_found`.
+On later runs, start the container if needed with `podman start campus-lost-found-postgres`. Check readiness with `podman exec campus-lost-found-postgres pg_isready -U foundry -d campus_lost_found`.
 
-If configuring an existing container, copy `Backend/.env.example` to `Backend/.env`, set the two database URLs, generate a random `JWT_SECRET` with `openssl rand -hex 32`, and choose a `DEV_REPORTER_PASSWORD` of 12–128 characters. Keep the same reporter password for repeat seed runs.
+For an existing local PostgreSQL instance, copy `Backend/.env.example` to `Backend/.env.local`. Point both database URLs to a dedicated loopback database and include `?schema=campus`. Generate a new `JWT_SECRET` with `openssl rand -hex 32` and set both demo passwords to 12–128 characters. Leave the three Supabase settings blank to use local storage.
 
-### 2. Install, migrate and seed
+### 2. Start the API and frontend
+
+In the first terminal:
 
 ```bash
 cd Backend
 npm ci
-npm run db:generate
-npm run db:migrate
-npm run db:seed
-npm run dev
+npm run local:setup
+npm run local:dev
 ```
 
-The API listens on port 3000. The seed makes a verified `reporter@example.test` account with the password from `Backend/.env`, three categories, and school and location choices. It can be rerun with the same credentials. It creates no sample lost reports.
-
-### 3. Start the frontend
-
-From the repository root in a second terminal:
+In a second terminal:
 
 ```bash
 cd Frontend
@@ -114,9 +117,26 @@ npm ci
 npm run dev -- --host localhost --port 5173 --strictPort
 ```
 
-Open [http://localhost:5173/](http://localhost:5173/). If port 5173 is occupied, choose another port in the command and URL, such as 5174. Use the Vite URL for every page so the browser and API share an origin through the proxy. On localhost, the browser can accept the Secure session cookies over HTTP. The proxy forwards `/api` to `http://127.0.0.1:3000` and preserves the browser Host. A deployed frontend needs HTTPS and the same-origin API route.
+Open [Foundry](http://localhost:5173/). Vite forwards `/api` to `http://127.0.0.1:3000` and preserves the browser Host for session checks. The HTTPS deployment also needs a same-origin `/api` route. For a quick API check, `curl http://127.0.0.1:3000/health` returns `{"data":{"status":"ok"}}`.
 
-Sign in as `reporter@example.test` using `DEV_REPORTER_PASSWORD` from the local environment file. Open **Report**, choose a category and area, review the draft, and submit. The wizard displays the reference returned by the API. Open **My activity** and refresh to verify that the same reference persists. **Home** shows the current active-report count and the latest personal reports.
+If another API already uses port 3000, set `PORT=3001` in `Backend/.env.local` and `FOUNDRY_API_TARGET=http://127.0.0.1:3001` in `Frontend/.env.local`. Start the API with `npm run local:dev` and restart Vite to load the new target. This also works for `npm run preview`.
+
+### 3. Sign in and test the demo
+
+| Role | Email | Password in `Backend/.env.local` |
+| --- | --- | --- |
+| Reporter | `reporter@example.test` | `DEV_REPORTER_PASSWORD` |
+| Desk operator | `desk@example.test` | `DEV_STAFF_PASSWORD` |
+| Superadmin | `admin@example.test` | `DEV_STAFF_PASSWORD` |
+
+Use **Student** for the reporter and **Desk administrator** for staff. You can run the seed again with the same credentials. It creates verified accounts and assigns the operator to **Library Lost & Found**. Use separate browser profiles if you want the roles open at the same time.
+
+1. As the reporter, open **Report** and submit a lost report for **Central Library**. Open **My Activity** and reload the page. The original reference should still appear.
+2. File a found report with a photo and select **Library Lost & Found** as the drop-off desk. The receipt should show **Awaiting desk verification**.
+3. As the operator, open the desk's **Drop-offs** queue, open the found report, and record a verification. Confirm the item appears in **Item register** with a physical tag. Use **Handovers** to record a walk-in pickup and view the receipt.
+4. As the superadmin, open **Campus setup** and review the seeded desk. With the reporter or operator account, `/setup` should show **Access denied**.
+
+The demo accounts work on the local database. Set up real staff access through the [bootstrap and invitation flow](#staff-setup) when you deploy.
 
 ## Account email
 
