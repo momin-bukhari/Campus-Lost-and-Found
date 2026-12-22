@@ -9,6 +9,11 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().positive().max(65535).default(3000),
   DATABASE_URL: z.string().url("DATABASE_URL must be a valid URL"),
   JWT_SECRET: z.string().min(32, "JWT_SECRET must contain at least 32 characters"),
+  APP_ORIGIN: z.string().url().pipe(z.string().refine((value) => {
+    const url = new URL(value);
+    return ["http:", "https:"].includes(url.protocol)
+      && (value === url.origin || value === `${url.origin}/`);
+  }, "APP_ORIGIN must be an HTTP(S) origin")).transform((value) => new URL(value).origin).optional(),
   DIRECT_URL: z.string().url().optional(),
   SUPABASE_URL: z.literal("").or(z.string().url().startsWith("https://")).optional(),
   SUPABASE_SECRET_KEY: z.string().optional(),

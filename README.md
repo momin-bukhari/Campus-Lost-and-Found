@@ -50,6 +50,30 @@ The [MVP implementation plan](Backend/MVP-IMPLEMENTATION-PLAN.md) tracks the rem
 
 Embedding-based image similarity and editable email templates are deferred.
 
+## Deploy to Render and Vercel
+
+### Render API
+
+Create a **Blueprint** from this repository and set **Blueprint Path** to [`Backend/render.yaml`](Backend/render.yaml). The Blueprint sets the service root to `Backend`, generates the Prisma client, applies the checked-in migrations to Supabase during build, and checks `/health`. The `foundry-api` service uses the Free plan and binds to `0.0.0.0` on Render's `PORT`.
+
+Use the existing credentials from the Git-ignored `Backend/.env` in Render's environment settings. Render receives only the variables you configure there. Use the existing hosted Supabase values and set `APP_ORIGIN` to the deployed frontend.
+
+| Render variable | Value |
+| --- | --- |
+| `DATABASE_URL` | Supabase PostgreSQL connection string with `schema=campus` and `sslmode=require`. |
+| `DIRECT_URL` | Supabase session pooler on port 5432 or a reachable direct connection for migrations, with the same schema and SSL settings. The session pooler works for both URLs. |
+| `JWT_SECRET` | The existing backend signing secret. |
+| `APP_ORIGIN` | The exact public Vercel HTTPS origin, such as `https://your-project.vercel.app`. Use the domain users will visit. |
+| `SUPABASE_URL`, `SUPABASE_STORAGE_BUCKET`, `SUPABASE_SECRET_KEY` | Supabase project URL, private photo bucket name, and server-side secret key. This keeps uploads available across Render redeploys. |
+
+Use the service URL to verify `https://<render-service>.onrender.com/health`, then follow [staff setup](#staff-setup) against the deployed database. For signup verification, password reset, and staff invitations, run `npm run worker:email` as a Render background worker with root `Backend`, build command `npm ci --include=dev && npm run db:generate`, the same database URLs, `JWT_SECRET` and `APP_ORIGIN`, plus `NODE_ENV=production`, `MAIL_FROM` and `RESEND_API_KEY`. Add classification and upload-cleanup workers with `npm run worker:classification` and `npm run worker:uploads` using the same build, backend database, JWT and photo-storage settings. Background workers are separate from the Free web service.
+
+### Vercel frontend
+
+Import the same repository with **Root Directory** set to `Frontend` and **Node.js Version** set to `22.x`. In the Production environment, set `FOUNDRY_API_TARGET` to the Render service origin, such as `https://your-api.onrender.com`, with no trailing slash. [Frontend/vercel.json](Frontend/vercel.json) sends `/api/*` to Render and serves the React app on direct visits to client routes. Set Render's `APP_ORIGIN` to the Vercel domain before testing sign-in. If you enable authenticated previews, pair each preview with an API configured for that preview's origin.
+
+After both deploys, open `/sign-in` directly on Vercel and confirm `/api/v1/me` returns a JSON `401` while signed out. Sign in and reload the page to verify that the refresh cookie works through the proxy.
+
 ## Run the local demo
 
 Use Node.js 22.12 or newer, npm, OpenSSL, and a local PostgreSQL 16 instance. The example uses Podman. Replace `podman` with `docker` if your Docker daemon is available to your user. Run commands from the repository root unless noted.

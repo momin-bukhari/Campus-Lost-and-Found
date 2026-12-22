@@ -1,3 +1,4 @@
+import { env } from "../../../config/env.js";
 import { AppError } from "../../../middleware/errors.js";
 import { authService } from "../services/auth.service.js";
 
@@ -47,7 +48,10 @@ function assertSameOrigin(req) {
   }
   const requestHost = req.get("host");
   const expectedProtocol = req.get("x-forwarded-proto")?.split(",")[0]?.trim() ?? req.protocol;
-  if (parsed.host !== requestHost || parsed.protocol !== `${expectedProtocol}:`) {
+  const allowed = env.NODE_ENV === "production" && env.APP_ORIGIN
+    ? origin === env.APP_ORIGIN
+    : parsed.host === requestHost && parsed.protocol === `${expectedProtocol}:`;
+  if (!allowed) {
     throw new AppError(403, "INVALID_ORIGIN", "Request origin is not allowed.");
   }
 }
