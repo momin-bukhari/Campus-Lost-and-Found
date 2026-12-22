@@ -7,6 +7,7 @@ import PersonalRecord from '../features/activity/PersonalRecord.jsx'
 import { isRecordPath } from '../features/activity/activityRoutes.js'
 import AccountEmail from '../features/auth/AccountEmail.jsx'
 import Notifications from '../features/notifications/Notifications.jsx'
+import Landing from '../features/home/Landing.jsx'
 import Home from '../features/home/Home.jsx'
 import Report from '../features/report/Report.jsx'
 import { reportTitle, reportType } from '../features/report/reportSubmission.js'
@@ -62,7 +63,7 @@ function followPageLink(event) {
 }
 
 function App() {
-  const { locked, user } = useSession()
+  const { locked, user, authError } = useSession()
   const url = usePageUrl()
   const path = pagePath(url)
   const workspace = staffPath(path) || (path === '/home' && user && user.role !== 'REPORTER')
@@ -98,6 +99,8 @@ function App() {
   }, [])
 
   if (locked) return <StaffUnlock />
+
+  if (Page === Home && !user) return <Landing authError={authError} />
 
   if (Page === SignIn || Page === AccountEmail) {
     return (
