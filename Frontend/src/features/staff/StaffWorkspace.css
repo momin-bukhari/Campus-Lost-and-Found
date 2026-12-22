@@ -39,3 +39,24 @@
   body:has(.staff-print-receipt) .staff-workspace > :not(.staff-print-receipt):not(:has(.staff-print-receipt)) { display: none; }
   body:has(.staff-print-receipt) .staff-receipt-actions { display: none; }
 }
+
+.audit-history { container-type: inline-size; list-style: none; padding: 0; margin: 0; }
+.audit-history li {
+  display: grid;
+  grid-template-columns: 1fr 1.5fr 1.25fr minmax(10rem, 1fr);
+  align-items: start;
+  gap: .75rem;
+  padding: 1rem 0;
+  border-bottom: 1px solid #c8ddd6;
+}
+.audit-history time, .audit-history p { color: #42635e; font-size: .95rem; }
+.audit-history li > span { color: #076454; }
+.audit-history details[open] { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.audit-history dl { margin: 0; }
+.audit-history dt { font-weight: 600; }
+.audit-history dd { margin: 0 0 .5rem; }
+.audit-history pre { margin: 0; white-space: pre-wrap; }
+@container (max-width: 48rem) {
+  .audit-history li { grid-template-columns: 1fr; gap: .4rem; }
+  .audit-history li > span:empty { display: none; }
+}
