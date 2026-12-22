@@ -22,6 +22,7 @@ export function RecordDates({ record }) {
 }
 
 export function RecordPhotos({ photos }) {
+  if (!Array.isArray(photos)) return <p>Photo information unavailable.</p>
   if (!photos.length) return <p>No photos attached.</p>
 
   return <ul className="record-photos" aria-label="Report photos">
