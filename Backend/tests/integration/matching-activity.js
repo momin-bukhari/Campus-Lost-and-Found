@@ -114,7 +114,10 @@ describe("matching, delivery and reporter activity with PostgreSQL", () => {
     const dismiss = `/lost-requests/${schoolLoss.body.data.id}/dismiss-match`;
     for (let i = 0; i < 2; i++) assert.equal((await request(dismiss, reporterToken, { itemId: item.id })).status, 204);
     await reportItem({ finderId: fixtures.reporter.id });
-    const walkInItem = await reportItem({ finderId: null });
+    const walkInItem = await reportItem({
+      finderId: null, filedAtDeskId: fixtures.sharedDesk.id, filedById: fixtures.sharedOperator.id,
+      participantType: "VISITOR", contactName: "Walk-in visitor",
+    });
     const matches = await request(`/lost-requests/${schoolLoss.body.data.id}/matches`, reporterToken);
     assert.deepEqual(new Set(matches.body.data.items.map(({ id }) => id)), new Set([outsideCustody.id, walkInItem.id]));
     const dashboard = await request("/me/dashboard", reporterToken);
@@ -149,7 +152,8 @@ describe("matching, delivery and reporter activity with PostgreSQL", () => {
     const delivery = await getDelivery(item.id);
     assert.ok(delivery.lostRequests.length >= 4);
     assert.equal((await getDelivery(seen.id)).emailStatus, "SUPPRESSED");
-    const inbox = await request("/notifications", reporterToken);
+    const inbox = await request("/notifications?pageSize=100", reporterToken);
+    assert.equal(inbox.body.pageInfo.nextCursor, null);
     assert.ok(inbox.body.data.some(({ target }) => target.lostRequestId === seeded.body.data.id && target.foundItemId === seen.id));
     assert.ok(inbox.body.data.every(({ target }) => target.lostRequestId !== walkIn.body.data.id));
 
