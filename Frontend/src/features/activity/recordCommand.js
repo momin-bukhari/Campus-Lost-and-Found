@@ -21,7 +21,7 @@ export function createRecordCommand() {
             method, body, signal, headers: { 'Idempotency-Key': key, 'X-Human-Activity': 'true' },
           })
           signal.throwIfAborted()
-          if (!data?.id && !Array.isArray(data)) throw new Error('The update could not be confirmed. Retry the same change.')
+          if (!data?.id && !data?.primary?.id && !Array.isArray(data)) throw new Error('The update could not be confirmed. Retry the same change.')
           previous = null
           return data
         } finally {

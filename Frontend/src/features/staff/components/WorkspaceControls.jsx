@@ -17,7 +17,7 @@ export function QueryForm({ fields, onSearch, initial = {} }) {
     onSearch(query)
   }}>
     {fields.map(([name, label, type]) => <label key={name}>{label}
-      {Array.isArray(type) ? <select name={name}><option value="">Any</option>{type.map((value) => <option key={value}>{value}</option>)}</select>
+      {Array.isArray(type) ? <select name={name} defaultValue={initial[name] ?? ''}><option value="">Any</option>{type.map((value) => <option key={value}>{value}</option>)}</select>
         : <input name={name} type={type ?? 'search'} defaultValue={initial[name]} maxLength={254} />}
     </label>)}
     <button>Apply filters</button>

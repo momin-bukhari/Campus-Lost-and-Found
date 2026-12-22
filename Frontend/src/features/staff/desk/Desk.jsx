@@ -8,6 +8,7 @@ import ClaimQueue from './ClaimQueue.jsx'
 import NewHandover from './NewHandover.jsx'
 import ReceiptDetail from './Receipt.jsx'
 import Dashboard from './Dashboard.jsx'
+import DeskLossIntake from './DeskLossIntake.jsx'
 import DeskIntake from './DeskIntake.jsx'
 import DeskPerson from './DeskPerson.jsx'
 import Inventory from './Inventory.jsx'
@@ -40,7 +41,11 @@ export default function Desk({ parts }) {
       {section === 'items' && id === 'new' && <DeskIntake apiBase={apiBase} href={href} />}
       {section === 'items' && !id && <Inventory apiBase={apiBase} href={href} />}
       {section === 'records' && <Records apiBase={apiBase} href={href} />}
-      {section === 'lost-requests' && !id && <Records apiBase={apiBase} href={href} kind={section} />}
+      {section === 'lost-requests' && !id && <>
+        <p><a href={href + '/losses/new'}>File lost report on behalf</a></p>
+        <Records apiBase={apiBase} href={href} kind={section} />
+      </>}
+      {section === 'lost-requests' && id === 'new' && <DeskLossIntake apiBase={apiBase} href={href} />}
       {section === 'claims' && <ClaimQueue apiBase={apiBase} href={href} />}
       {section === 'handovers' && !id && <>
         <p><a href={href + '/handovers/new'}>Record pickup</a></p>

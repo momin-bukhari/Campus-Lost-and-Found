@@ -4,7 +4,7 @@ CS344 semester project for the NUST campus. Foundry is a campus lost-and-found a
 
 ## Architecture
 
-- **Frontend (`Frontend/`)**: React + Vite single-page application. Covers public account screens, the reporter lost-item flow, desk operations and campus setup. See [Frontend/README.md](Frontend/README.md).
+- **Frontend (`Frontend/`)**: React + Vite single-page application. Covers account screens, reporter workflows, desk operations and campus setup. See [Frontend/README.md](Frontend/README.md).
 - **Backend (`Backend/`)**: Express API with Prisma and PostgreSQL (schema `campus`). It owns authentication, authorization, custody workflows, private photo storage, audit events and the email outbox. See [Backend/ARCHITECTURE.md](Backend/ARCHITECTURE.md).
 
 ## Implemented functionality
@@ -42,18 +42,13 @@ The desk workspace provides tag lookup, record and participant search, flags, pr
 
 ## Remaining work
 
-The [MVP implementation plan](Backend/MVP-IMPLEMENTATION-PLAN.md) is the main roadmap. Remaining areas include:
+The [MVP implementation plan](Backend/MVP-IMPLEMENTATION-PLAN.md) tracks the remaining end-to-end acceptance and release checks.
 
-- Frontend found-item reporting and history integration.
-- Frontend catalogue browsing, item detail, claim management, pickup and receipt workflows.
-- Frontend integration for matches and the reporter inbox.
-- Final integration and release testing.
+- Run the browser walkthrough against a clean PostgreSQL database. Cover photo reports, desk verification, competing claims, pickup, receipts, correction, and scoped access.
+- Verify account verification, reset, invitation, and operational emails with a real test mailbox.
+- Verify workers, backups, and the same-origin HTTPS deployment in staging.
 
-Notes on current scope:
-
-- The email outbox and worker exist, but real email delivery to a test mailbox has not been verified yet.
-- Backend functionality does not mean the corresponding frontend screens are complete.
-- Deferred items (such as embedding-based image-similarity ranking and editable email templates) are not part of the current MVP.
+Embedding-based image similarity and editable email templates are deferred.
 
 ## Local setup on Fedora
 
@@ -143,8 +138,6 @@ The authenticated `POST /api/v1/uploads` endpoint accepts one JPEG, PNG, WebP, o
 
 ## Checks
 
-Run `npm test` and `npm run lint` from `Backend/`. The default backend tests use in-memory data. Run `npm run lint` and `npm run build` from `Frontend/`. To check the built site with the API running, run `npm run preview -- --host localhost --port 4173 --strictPort` in `Frontend/` and open [http://localhost:4173/](http://localhost:4173/).
+Run `npm test` and `npm run lint` from `Backend/`. The default backend tests use in-memory data. Run `node --test`, `npm run lint`, and `npm run build` from `Frontend/`. To check the built site with the API running, run `npm run preview -- --host localhost --port 4173 --strictPort` in `Frontend/` and open [http://localhost:4173/](http://localhost:4173/).
 
 Run `npm run test:integration` from `Backend/` after `npm ci` to test lost requests, private photos, account email, matching, notifications, reporter activity, and classification against PostgreSQL 16. The command starts a temporary database on a random loopback port, applies the checked-in migrations, runs the checks, and removes the container. The email tests simulate Resend, so they need no provider credentials. The command uses Podman when installed and otherwise uses Docker. Set `CONTAINER_ENGINE=docker` to select Docker explicitly.
-
-The API also supports reporter found-item filing and history, pre-verification edits and withdrawal, desk pending verification, direct desk intake and on-behalf filing, and desk inventory reads. The corresponding frontend found-item screens, catalogue browsing, claims, handovers, matching, notifications, remaining desk operations and admin workflows are still pending.

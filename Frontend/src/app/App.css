@@ -317,3 +317,7 @@
 .session-notice {
   margin-bottom: 1rem;
 }
+
+@media (max-width: 35rem) {
+  .topbar-inbox-label { display: none; }
+}

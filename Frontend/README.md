@@ -86,21 +86,11 @@ The HTTP client lives in [shared/api](src/shared/api/api.js).
 
 ## Implemented pages
 
-- **Home (`/home`)**: dashboard header, active-report count and recent lost reports for an active reporter account, plus navigation. Campus search and "Recently verified" are placeholders with unavailable states.
-- **Sign in (`/sign-in`)**: email/password sign-in with "Keep me signed in", student/desk account-type copy, links to sign up, resend verification and forgot password.
-- **Account forms**: sign up (`/sign-up`), verify email (`/verify-email` and resend variant), forgot password (`/forgot-password`) and reset password (`/reset-password`).
-- **Report a lost item (`/report`)**: four-step wizard (report type, item details, when/where, review) for active reporter accounts. Loads `/reference`, submits `POST /lost-requests` with an idempotency key, and shows the returned reference.
-- **My Activity (`/activity`)**: All activity / My reports / My claims tabs backed by `GET /me/lost-requests`, with pagination. The claims tab currently shows an unavailable message.
-- **Staff session unlock**: when the API reports a locked staff session, the app shows the password unlock screen backed by `POST /auth/unlock`.
+- **Home and Browse** show reporter counts, recent finds, search and filters, item detail, sightings, and private claims.
+- **Report and My Activity** cover lost and found records, private photo uploads, personal history, eligible changes, and claim withdrawal.
+- **Matches and Notifications** show suggestions with reasons, dismissals, unread updates, and read controls.
+- **Account entry** includes sign-in, sign-up, email verification and resend, password reset, and staff unlock.
+- **Desk workspace** provides intake, drop-off verification, inventory and custody changes, lost reports filed on behalf, grouped claim review, pickup and receipt management, scoped records, audit, and exports.
+- **Campus setup** covers desks and reference data, policies, account access and flags, campus records, and audit.
 
-- **Staff workspace** (`/desk`, `/setup`) gives operators access to scoped queues, inventory, people and audit history. Superadmins can configure reference data, manage accounts and review campus records.
-
-## Limitations and pending work
-
-- Found-item reporting is not implemented in the frontend; the "I found an item" choice is shown as unavailable.
-- No catalogue browsing, item detail or search integration; Home's search and recent finds are placeholders.
-- No found-item history, editing or withdrawal screens in the frontend.
-- Lost-report editing, closing, extending, reopening, photo uploads and match suggestions are not exposed in the frontend yet.
-- Claims and claim management are not implemented in the frontend.
-- Notifications/inbox and account profile management have no frontend screens.
-- The background/design references in `ARCHITECTURE.md` describe the broader target; the pages above are what currently exist.
+Run `node --test` in `Frontend/` for the frontend unit checks. The browser acceptance scenarios and staging checks are tracked in the [MVP implementation plan](../Backend/MVP-IMPLEMENTATION-PLAN.md).

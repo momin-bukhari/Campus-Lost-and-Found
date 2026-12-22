@@ -6,6 +6,10 @@ import Counters from './Counters.jsx'
 export default function Dashboard({ apiBase, href }) {
   return <Resource path={apiBase + '/dashboard'}>{(data) => <>
     <Counters counts={data.counts} />
+    <div className="staff-controls"><a href={href + '/items/new'}>Register found item</a>
+      <a href={href + '/losses/new'}>File lost report</a><a href={href + '/claims'}>Review claims</a>
+      <a href={href + '/handovers/new'}>Record pickup</a>
+    </div>
     <h2>Pending drop-offs</h2>
     {data.oldestPendingHours !== null && <p>Oldest report · {Math.floor(data.oldestPendingHours)} hours</p>}
     <RecordTable kind="items" rows={data.pendingPreview} href={href} />

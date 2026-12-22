@@ -35,3 +35,11 @@ test('invalidates a pending result when the owner session closes and does not ac
   assert.equal(staleRecord({ code: 'STALE_CLAIM' }), true)
   assert.equal(staleRecord({ code: 'OPEN_REQUEST_LIMIT' }), false)
 })
+
+test('returns staff batch outcomes and the primary record from a duplicate merge', async () => {
+  const command = createRecordCommand()
+  const batch = [{ itemId: 'first', result: 'VERIFIED' }, { itemId: 'second', result: 'STALE_VERSION' }]
+  const merge = { primary: { id: 'first' }, duplicate: { id: 'second', mergedIntoId: 'first' } }
+  assert.deepEqual(await command.send(async () => ({ data: batch }), '/desks/id/bulk-verify', 'POST', {}), batch)
+  assert.deepEqual(await command.send(async () => ({ data: merge }), '/desks/id/items/first/merge', 'POST', {}), merge)
+})

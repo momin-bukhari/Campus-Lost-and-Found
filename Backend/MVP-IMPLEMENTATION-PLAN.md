@@ -30,7 +30,7 @@ Advance when signup and password reset messages reach a test mailbox, migrations
 Build the found-item data path on top of uploads. Catalogue and desk screens can share the same item states and use their respective read projections.
 
 - [x] Provide nonblocking similar-loss checks, owner-safe history, allowed actions, desk notes and close-on-behalf. Persist expired rows in the deadline worker.
-- [ ] Connect lost-request photo uploads and editing to reporter screens.
+- [x] Connect lost-request photo uploads and editing to reporter screens.
 - [x] Implement exact-email account lookup for desk filing and pickup. Return a minimal account card, record the lookup, and keep unlinked walk-in details on their report.
 - [x] Implement reporter found-item filing, own list/detail, pre-verification edit and withdrawal. Support in-place finds and pending drop-offs, require a photo, preserve original find location separately from custody desk, and queue classification on intake.
 - [x] Implement the desk pending queue and single verification with physical tags, shelf text, optional notes, and versioned audit and finder outcomes.
@@ -45,7 +45,7 @@ Build the found-item data path on top of uploads. Catalogue and desk screens can
 - [x] Merge duplicate found reports with photo selection, claim closure and scoped history.
 - [x] Implement the classification worker. Keep uncertain or pending items available under General where otherwise eligible, store the prediction and model metadata, and guard against stale photo results overwriting desk corrections.
 - [x] Implement authenticated catalogue search and item detail, safe labels and photos, visibility checks, and signed seen-item tokens.
-- [ ] Wire report uploads, browse, found-item history, and desk intake and verification screens to the API.
+- [x] Wire report uploads, browse, found-item history, and desk intake and verification screens to the API.
 
 Advance when a reporter can submit a find with photos and a desk operator can physically verify it, assign a tag, and see an accurate inventory record. Verify that the original find location stays intact and that catalogue views expose only approved fields.
 
@@ -56,7 +56,7 @@ Build claims against visible, verified stock. Build handovers on the same item v
 - [x] Add reporter claim creation, own claim history and withdrawal. Enforce one active claim per reporter and item and the active-claim cap. Build scoped desk review and pickup queues with private proof and competing claims.
 - [x] Implement handover preview and atomic pickup for a linked account or walk-in, including pickup with no prior claim. Record the operator’s ownership check, fulfill the collector’s claim, close competing claims, optionally close an eligible linked lost request, and return a receipt.
 - [x] Implement handover history, masked receipts, wrong-collector correction, and reversal. Preserve original receipts and reconcile claim and lost-request states affected by the handover.
-- [ ] Wire reporter claim actions and desk review, pickup, receipt printing, and correction screens.
+- [x] Wire reporter claim actions and desk review, pickup, receipt printing, and correction screens.
 
 PostgreSQL acceptance coverage includes competing pickup attempts, a two-claimant correction and reversal, recovery of an eligible linked loss, and walk-in pickup after catalogue expiry.
 
@@ -68,7 +68,7 @@ Matching can start once found-item visibility, classification, and loss areas ar
 - [x] Group match email by found item and normalized recipient, recheck eligibility before sending, and suppress duplicate sends after retries, corrections, or new matching losses. Support seen-item suppression while retaining the applicable inbox entry.
 - [x] Add reporter inbox reads and read markers, finder verification outcomes, claim outcomes, expiry notices, and reminders keyed to the lost request and its deadline. Extend worker scheduling to handle abandoned leases, pending-age checks, and visibility-dependent aggregates.
 - [x] Implement the campus return count, reporter dashboard, and combined activity API.
-- [ ] Wire match cards, inbox, home, and activity screens to those endpoints.
+- [x] Wire match cards, inbox, home, and activity screens to those endpoints.
 
 Advance when two eligible losses for one recipient produce one email for the same find, a no-email walk-in has desk matches, and an extension starts a new reminder cycle.
 
@@ -79,6 +79,7 @@ The first superadmin bootstrap and basic desk configuration can start alongside 
 - [x] Add controlled first-superadmin bootstrap, operator invitations, desk assignment and revocation, user status changes, reset initiation, and session invalidation when access changes. [Account administration](src/modules/admin/routes/accounts.routes.js)
 - [x] Implement reference and settings management, desk service coverage, safe deactivation of desks and labels, scoped participant flags and resolution, and campus-wide operational records. [Reference and settings](src/modules/admin/routes/setup.routes.js)
 - [x] Implement desk dashboards, scoped search and people views, audit history, and safe CSV exports. Add the corresponding desk and superadmin screens with scoped history, tag lookup, and printing. [Staff workspace](../Frontend/src/features/staff/StaffWorkspace.jsx)
+- [x] Wire item edits, reclassification, custody commands, duplicate merging, and desk-filed lost requests to the staff workspace.
 
 PostgreSQL integration checks cover desk setup, operator invitation, access changes on the next request, pending-stock retirement, scoped history, and CSV exports. The Chrome walkthrough covered sign-in, reference creation, desk dashboards, CSV download, and operator invitation. [Administration integration suite](tests/integration/admin.js)
 

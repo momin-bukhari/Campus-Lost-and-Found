@@ -50,6 +50,7 @@ export default function DeskIntake({ apiBase, href }) {
 
   return <section>
     <h2>Register a found item</h2>
+    <p><a href={href + '/items'}>Check the item register for an existing report</a></p>
     <div className="staff-controls">
       <label>Intake type <select value={mode} disabled={command.busy || !command.writable} onChange={(event) => {
         setMode(event.target.value)

@@ -54,8 +54,11 @@ export default function AppShell({ path, children }) {
             <Logo />
           </div>
           <span className="topbar-campus"><Icon name="pin" size={16} /> NUST · H-12 Campus</span>
-          {user?.role === 'REPORTER' && <a className="account-link" href="/notifications" aria-current={path === '/notifications' ? 'page' : undefined}>
-            <Icon name="bell" size={17} /> Notifications{inbox?.unreadCount > 0 && ' (' + inbox.unreadCount + ')'}
+          {user?.role === 'REPORTER' && <a className="account-link" href="/notifications" aria-current={path === '/notifications' ? 'page' : undefined} aria-label={
+            inbox?.unreadCount > 0 ? 'Notifications, ' + inbox.unreadCount + ' unread' : 'Notifications'
+          }>
+            <Icon name="bell" size={17} /><span className="topbar-inbox-label">Notifications</span>
+            {inbox?.unreadCount > 0 && <span aria-hidden="true">{inbox.unreadCount}</span>}
           </a>}
           {user ? (
             <button type="button" className="account-link text-button" disabled={signingOut} onClick={handleSignOut}>
